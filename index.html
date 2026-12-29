@@ -1,0 +1,2332 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chronometr WCA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --canvas: #F4F1EA;
+      --plate: #FAF8F3;
+      --well: #EAE5DA;
+      --well-deep: #DFD8C9;
+      --ink: #181715;
+      --ink-sec: #5A554C;
+      --ink-dim: #878073;
+      --rule: #23211D;
+      --hairline: #D4CDC0;
+      --sig-red: #BF2E1E;
+      --sig-red-bg: #F6E6E3;
+      --sig-green: #1A5E3B;
+      --sig-green-bg: #E4EFE9;
+      --sig-ochre: #A46008;
+      --sig-ochre-bg: #F5ECD9;
+      --player-row: #E7E0D0;
+      --font-ui: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', monospace;
+    }
+
+    [data-theme="dark"] {
+      --canvas: #131210;
+      --plate: #1A1916;
+      --well: #22201C;
+      --well-deep: #2B2823;
+      --ink: #EFEBE2;
+      --ink-sec: #A19A8E;
+      --ink-dim: #706A60;
+      --rule: #CFC8BA;
+      --hairline: #34312B;
+      --sig-red: #E05344;
+      --sig-red-bg: #2D1A18;
+      --sig-green: #43A670;
+      --sig-green-bg: #16281F;
+      --sig-ochre: #D69029;
+      --sig-ochre-bg: #2B2214;
+      --player-row: #2C2923;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      min-height: 100%;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: var(--font-ui);
+      font-size: 14px;
+      line-height: 1.42;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: inherit;
+      color: var(--ink);
+      background: var(--plate);
+      border: 1px solid var(--rule);
+      border-radius: 2px;
+      outline: none;
+    }
+
+    button {
+      cursor: pointer;
+      padding: 7px 12px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      line-height: 1.2;
+      transition: background-color 90ms linear, color 90ms linear, border-color 90ms linear;
+    }
+
+    button:hover:not(:disabled) { background: var(--ink); color: var(--canvas); }
+    button:disabled { opacity: 0.36; cursor: not-allowed; }
+    button.primary { background: var(--ink); color: var(--canvas); }
+    button.primary:hover:not(:disabled) { background: var(--sig-green); border-color: var(--sig-green); color: #FFFFFF; }
+    button.danger { border-color: var(--sig-red); color: var(--sig-red); }
+    button.danger:hover:not(:disabled) { background: var(--sig-red); color: #FFFFFF; }
+    button.active { background: var(--ink); color: var(--canvas); }
+    button.icon-btn { display: inline-flex; align-items: center; gap: 6px; }
+
+    input[type="text"], input[type="number"], select {
+      padding: 7px 10px;
+      font-size: 13px;
+      background: var(--plate);
+      border-color: var(--hairline);
+    }
+
+    input[type="text"]:focus, input[type="number"]:focus, select:focus { border-color: var(--rule); }
+    input[type="range"] { width: 100%; border: none; background: transparent; accent-color: var(--ink); cursor: pointer; }
+
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .cap { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-sec); }
+    .hidden { display: none !important; }
+
+    /* GÓRNY PASEK */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 0 18px;
+      min-height: 48px;
+      background: var(--well);
+      border-bottom: 1.5px solid var(--rule);
+    }
+
+    .brand { display: flex; align-items: center; gap: 11px; padding: 8px 0; }
+    .brand-icon { width: 24px; height: 24px; flex-shrink: 0; }
+    .brand-name { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; }
+    .brand-comp { font-family: var(--font-mono); font-size: 11px; color: var(--ink-sec); border-left: 1px solid var(--hairline); padding-left: 11px; }
+    .topbar-nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 0; }
+
+    .vernier-strip {
+      height: 6px;
+      width: 100%;
+      background-color: var(--canvas);
+      border-bottom: 1px solid var(--hairline);
+      background-image:
+        repeating-linear-gradient(90deg, var(--hairline) 0, var(--hairline) 1px, transparent 1px, transparent 12px),
+        repeating-linear-gradient(90deg, var(--ink-dim) 0, var(--ink-dim) 1px, transparent 1px, transparent 60px);
+      background-size: 100% 3px, 100% 6px;
+      background-repeat: no-repeat;
+    }
+
+    /* KONFIGURACJA */
+    .setup-layout { display: grid; grid-template-columns: 1fr 1fr 1.28fr; min-height: calc(100vh - 56px); }
+    .setup-panel { padding: 20px; border-right: 1px solid var(--rule); display: flex; flex-direction: column; gap: 15px; background: var(--canvas); }
+    .setup-panel:last-child { border-right: none; background: var(--plate); }
+    .panel-title { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 7px; border-bottom: 1.5px solid var(--rule); }
+    .panel-title h2 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.09em; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .inline-row { display: flex; gap: 6px; align-items: stretch; }
+    .inline-row input { flex: 1; min-width: 0; }
+
+    .search-list { border: 1px solid var(--rule); background: var(--plate); max-height: 240px; overflow-y: auto; }
+    .search-row { padding: 8px 10px; border-bottom: 1px solid var(--hairline); cursor: pointer; display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+    .search-row:last-child { border-bottom: none; }
+    .search-row:hover { background: var(--well); }
+    .search-name { font-size: 13px; font-weight: 600; }
+    .search-meta { font-family: var(--font-mono); font-size: 11px; color: var(--ink-sec); text-align: right; white-space: nowrap; }
+
+    .notice { padding: 9px 11px; border: 1px solid var(--hairline); background: var(--plate); font-family: var(--font-mono); font-size: 11.5px; line-height: 1.45; color: var(--ink-sec); }
+    .notice.ok { border-color: var(--sig-green); background: var(--sig-green-bg); color: var(--sig-green); }
+    .notice.err { border-color: var(--sig-red); background: var(--sig-red-bg); color: var(--sig-red); }
+
+    .seg { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--rule); border-radius: 2px; overflow: hidden; }
+    .seg.cols-3 { grid-template-columns: repeat(3, 1fr); }
+    .seg.cols-2 { grid-template-columns: repeat(2, 1fr); }
+    .seg button { border: none; border-right: 1px solid var(--rule); border-radius: 0; padding: 8px 4px; font-size: 10.5px; }
+    .seg button:last-child { border-right: none; }
+
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--hairline); background: var(--plate); cursor: pointer; user-select: none; font-size: 12.5px; }
+    .toggle-row:hover { border-color: var(--rule); }
+    .toggle-row input { width: 15px; height: 15px; accent-color: var(--ink); flex-shrink: 0; }
+
+    .events-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+    .ev-box { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; border: 1px solid var(--hairline); background: var(--plate); font-family: var(--font-mono); font-size: 11px; cursor: pointer; user-select: none; }
+    .ev-box.selected { border-color: var(--rule); background: var(--well); font-weight: 700; }
+    .ev-mark { width: 7px; height: 7px; border: 1px solid var(--rule); display: inline-block; }
+    .ev-box.selected .ev-mark { background: var(--ink); }
+
+    .table-frame { border: 1px solid var(--rule); background: var(--plate); overflow: auto; flex: 1; max-height: 520px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 6px 8px; border-bottom: 1px solid var(--hairline); text-align: left; white-space: nowrap; }
+    th { background: var(--well); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-sec); border-bottom: 1px solid var(--rule); position: sticky; top: 0; z-index: 2; }
+
+    /* STANOWISKO */
+    .ribbon { display: flex; overflow-x: auto; background: var(--plate); border-bottom: 1px solid var(--rule); }
+    .ribbon-tab { padding: 8px 13px; border-right: 1px solid var(--hairline); font-family: var(--font-mono); font-size: 11px; white-space: nowrap; cursor: pointer; color: var(--ink-sec); display: flex; align-items: center; gap: 6px; border-bottom: 3px solid transparent; }
+    .ribbon-tab:hover { background: var(--well); color: var(--ink); }
+    .ribbon-tab.current { background: var(--ink); color: var(--canvas); font-weight: 700; border-bottom-color: var(--ink); }
+    .ribbon-tab.done-pass { border-bottom-color: var(--sig-green); color: var(--ink); }
+    .ribbon-tab.done-fail { border-bottom-color: var(--sig-red); color: var(--ink-sec); }
+    .ribbon-tab.skipped { text-decoration: line-through; opacity: 0.42; }
+
+    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 6px 48%; min-height: calc(100vh - 96px); }
+    .station { display: flex; flex-direction: column; background: var(--canvas); min-width: 0; }
+    .pane-resizer { width: 6px; background: var(--well); border-left: 1px solid var(--rule); border-right: 1px solid var(--rule); cursor: col-resize; user-select: none; }
+    .pane-resizer:hover, .pane-resizer.dragging { background: var(--well-deep); }
+    .standings { display: flex; flex-direction: column; background: var(--plate); min-width: 0; }
+
+    .meta-strip { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--rule); background: var(--well); }
+    .meta-item { padding: 7px 13px; border-right: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 1px; }
+    .meta-item:last-child { border-right: none; }
+    .meta-value { font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
+
+    .scramble-panel { padding: 15px 20px; background: var(--plate); border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: 8px; }
+    .scramble-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .scramble-alg { font-family: var(--font-mono); font-size: 18px; line-height: 1.52; font-weight: 500; user-select: all; white-space: pre-wrap; word-break: break-word; }
+    .scramble-alg.dense { font-size: 13px; line-height: 1.48; }
+
+    /* CHRONOMETR */
+    .chrono-bed {
+      flex: 1;
+      min-height: 250px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 20px;
+      background: var(--canvas);
+      border-bottom: 1px solid var(--rule);
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    .chrono-bed.st-hold, .chrono-bed.st-warn { background: var(--sig-ochre-bg); }
+    .chrono-bed.st-ready { background: var(--sig-green-bg); }
+    .chrono-bed.st-danger { background: var(--sig-red-bg); }
+
+    .chrono-readout { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: clamp(58px, 8.8vw, 112px); font-weight: 700; line-height: 1; letter-spacing: -0.025em; }
+    .chrono-readout.c-ready { color: var(--sig-green); }
+    .chrono-readout.c-hold { color: var(--sig-ochre); }
+    .chrono-readout.c-danger { color: var(--sig-red); }
+    .chrono-readout.c-muted { color: var(--ink-dim); }
+    .pen-suffix { font-size: 0.4em; font-weight: 700; vertical-align: top; margin-left: 4px; color: var(--sig-red); }
+    .chrono-caption { margin-top: 12px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-sec); text-align: center; }
+
+    .insp-gauge { width: 100%; max-width: 460px; margin-top: 18px; display: flex; flex-direction: column; gap: 4px; }
+    .insp-track { position: relative; height: 10px; border: 1px solid var(--rule); background: var(--plate); overflow: hidden; }
+    .insp-zone-8 { position: absolute; top: 0; bottom: 0; left: 47.06%; width: 23.53%; background: var(--sig-ochre-bg); border-left: 1px solid var(--sig-ochre); }
+    .insp-zone-12 { position: absolute; top: 0; bottom: 0; left: 70.59%; width: 17.65%; background: var(--sig-red-bg); border-left: 1px solid var(--sig-red); }
+    .insp-zone-15 { position: absolute; top: 0; bottom: 0; left: 88.24%; width: 11.76%; background: var(--sig-red); opacity: 0.25; border-left: 1.5px solid var(--sig-red); }
+    .insp-fill { position: absolute; top: 0; bottom: 0; left: 0; width: 0%; background: var(--ink); }
+    .insp-fill.w-ochre { background: var(--sig-ochre); }
+    .insp-fill.w-red { background: var(--sig-red); }
+    .insp-labels { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 9.5px; color: var(--ink-dim); }
+
+    .manual-panel { width: 100%; max-width: 430px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+    .manual-field { width: 100%; font-family: var(--font-mono); font-size: 28px; font-weight: 700; text-align: center; padding: 10px 12px; border: 1.5px solid var(--rule); }
+    .mbld-inputs { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 8px; width: 100%; }
+
+    .ind-sq { display: inline-block; width: 7px; height: 7px; background: var(--ink-dim); margin-right: 6px; vertical-align: middle; }
+    #navGanDot { margin-right: 0; }
+    .ind-sq.on { background: var(--sig-green); }
+    .ind-sq.err { background: var(--sig-red); }
+
+    /* KARTA SĘDZIOWSKA */
+    .scorecard { padding: 15px 18px; background: var(--plate); display: flex; flex-direction: column; gap: 12px; }
+    .scorecard-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .mode-link { font-family: var(--font-mono); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 8px; border: 1px solid var(--hairline); background: var(--plate); color: var(--ink-sec); }
+    .mode-link:hover:not(:disabled) { color: var(--ink); border-color: var(--rule); background: var(--well); }
+
+    .attempts-bar { display: grid; grid-template-columns: repeat(5, 1fr); border: 1.5px solid var(--rule); }
+    .attempts-bar.c-3 { grid-template-columns: repeat(3, 1fr); }
+    .attempts-bar.c-2 { grid-template-columns: repeat(2, 1fr); }
+    .attempts-bar.c-1 { grid-template-columns: 1fr; }
+
+    .att-cell { padding: 9px; border-right: 1px solid var(--hairline); background: var(--plate); display: flex; flex-direction: column; gap: 4px; }
+    .att-cell:last-child { border-right: none; }
+    .att-cell.cut-edge { border-right: 2px dashed var(--sig-red); }
+    .att-cell.att-now { background: var(--well); box-shadow: inset 0 -3px 0 0 var(--ink); }
+    .att-head { display: flex; justify-content: space-between; align-items: center; font-family: var(--font-mono); font-size: 10px; color: var(--ink-dim); }
+    .att-num { font-family: var(--font-mono); font-size: 16px; font-weight: 700; }
+    .att-num.v-dnf { color: var(--sig-red); }
+    .att-num.v-p2 { color: var(--sig-ochre); }
+    .att-num.v-dns { color: var(--ink-dim); font-weight: 500; }
+
+    .metrics-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); border: 1px solid var(--hairline); background: var(--canvas); }
+    .metric-cell { padding: 7px 10px; border-right: 1px solid var(--hairline); }
+    .metric-cell:last-child { border-right: none; }
+    .metric-val { font-family: var(--font-mono); font-size: 15px; font-weight: 700; margin-top: 2px; }
+
+    .verdict { padding: 12px 15px; border: 1.5px solid var(--rule); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .verdict.pass { border-color: var(--sig-green); background: var(--sig-green-bg); }
+    .verdict.fail { border-color: var(--sig-red); background: var(--sig-red-bg); }
+
+    /* TABELA WYNIKÓW */
+    .standings-bar { padding: 10px 14px; border-bottom: 1px solid var(--rule); background: var(--well); display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .standings-body { flex: 1; overflow: auto; max-height: calc(100vh - 144px); }
+    .rank-table { font-size: 11.5px; }
+    .rank-table th, .rank-table td { padding: 5px 6px; }
+    .rank-table th.num, .rank-table td.num { text-align: right; font-family: var(--font-mono); }
+    .rank-table td.name-cell { max-width: 145px; overflow: hidden; text-overflow: ellipsis; }
+    .rank-table td.sol-cell { color: var(--ink-sec); font-size: 11px; }
+    .rank-table td.sol-dnf { color: var(--sig-red); font-size: 11px; }
+    .rank-table td.sol-dim { color: var(--ink-dim); font-size: 11px; }
+    .rank-table tr.row-player { background: var(--player-row); font-weight: 700; }
+    .rank-table tr.row-player td { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); color: var(--ink); }
+    .rank-table tr.row-cut-line td { border-bottom: 2px solid var(--sig-green); }
+    .rank-table td.pos-in { border-left: 3px solid var(--sig-green); }
+    .rank-table td.pos-out { border-left: 3px solid transparent; }
+
+    /* MODALE */
+    .modal-bg { position: fixed; inset: 0; background: rgba(18, 17, 15, 0.62); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 100; }
+    .modal-box { width: 100%; max-width: 720px; max-height: 88vh; background: var(--canvas); border: 1.5px solid var(--rule); display: flex; flex-direction: column; }
+    .modal-head { padding: 11px 16px; background: var(--well); border-bottom: 1.5px solid var(--rule); display: flex; justify-content: space-between; align-items: center; }
+    .modal-content { padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+    .settings-group { display: flex; flex-direction: column; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--hairline); }
+    .settings-group:last-child { border-bottom: none; padding-bottom: 0; }
+    .range-row { padding: 9px 10px; border: 1px solid var(--hairline); background: var(--plate); display: flex; flex-direction: column; gap: 6px; }
+    .range-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12.5px; }
+    .log-box { font-family: var(--font-mono); font-size: 11px; background: var(--plate); border: 1px solid var(--hairline); padding: 8px; max-height: 120px; overflow-y: auto; white-space: pre-wrap; }
+
+    @media (max-width: 1040px) {
+      .setup-layout { grid-template-columns: 1fr; }
+      .setup-panel { border-right: none; border-bottom: 1.5px solid var(--rule); }
+      .workspace { grid-template-columns: 1fr !important; }
+      .pane-resizer { display: none !important; }
+      .station { border-bottom: 1.5px solid var(--rule); }
+      .standings-body { max-height: 460px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <rect x="2" y="2" width="20" height="20" />
+        <line x1="12" y1="2" x2="12" y2="5.5" />
+        <line x1="12" y1="18.5" x2="12" y2="22" />
+        <line x1="2" y1="12" x2="5.5" y2="12" />
+        <line x1="18.5" y1="12" x2="22" y2="12" />
+        <line x1="12" y1="12" x2="17" y2="7" />
+        <rect x="10.9" y="10.9" width="2.2" height="2.2" fill="currentColor" />
+      </svg>
+      <span class="brand-name">Chronometr WCA</span>
+      <span class="brand-comp" id="topCompName">BRAK AKTYWNYCH ZAWODÓW</span>
+    </div>
+    <nav class="topbar-nav">
+      <button id="navSetup">Konfiguracja</button>
+      <button id="navStation" disabled>Stanowisko</button>
+      <button id="navHistory">Historia</button>
+      <button id="navSettings" class="icon-btn" title="Ustawienia stanowiska i GAN BLE">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+          <circle cx="12" cy="12" r="3.5" />
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M19.07 4.93l-2.12 2.12M7.05 16.95l-2.12 2.12" />
+        </svg>
+        <span>Ustawienia</span>
+        <span id="navGanDot" class="ind-sq hidden"></span>
+      </button>
+    </nav>
+  </header>
+  <div class="vernier-strip" aria-hidden="true"></div>
+
+  <!-- KONFIGURACJA -->
+  <main id="viewSetup" class="setup-layout">
+    <section class="setup-panel">
+      <div class="panel-title">
+        <h2>01 / Dane zawodów WCA</h2>
+        <span class="cap">WCIF</span>
+      </div>
+      <div class="field">
+        <label class="cap" for="inpSearch">Wyszukaj w bazie WCA</label>
+        <div class="inline-row">
+          <input type="text" id="inpSearch" placeholder="np. Katowice, Warsaw, Polish, Silesia" />
+          <button id="btnSearch">Szukaj</button>
+        </div>
+        <div id="searchBox" class="search-list hidden"></div>
+      </div>
+      <div class="field">
+        <label class="cap" for="inpCompId">Bezpośrednie ID zawodów WCA</label>
+        <div class="inline-row">
+          <input type="text" id="inpCompId" placeholder="np. PolishChampionship2026" />
+          <button id="btnFetchId" class="primary">Pobierz</button>
+        </div>
+      </div>
+      <div class="field">
+        <span class="cap">Import lokalny lub zestaw wzorcowy (w tym FTO)</span>
+        <div class="inline-row">
+          <button id="btnUploadJson" style="flex:1">Wgraj WCIF (.json)</button>
+          <button id="btnLoadDemo" style="flex:1">Zawody wzorcowe</button>
+          <input type="file" id="fileWcif" accept=".json" class="hidden" />
+        </div>
+      </div>
+      <div id="wcifStatus" class="notice">Wprowadź ID zawodów WCA, wyszukaj je powyżej lub załaduj zawody wzorcowe.</div>
+      <div id="resumeCard" class="notice ok hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span id="resumeLabel"></span>
+          <button id="btnResume" class="primary">Wznów</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="setup-panel">
+      <div class="panel-title">
+        <h2>02 / Parametry symulacji</h2>
+        <span class="cap">18 KONKURENCJI WCA</span>
+      </div>
+      <div class="field">
+        <label class="cap" for="inpPlayerName">Oznaczenie zawodnika w tabeli</label>
+        <input type="text" id="inpPlayerName" value="TY (ZAWODNIK)" />
+      </div>
+      <div class="field">
+        <span class="cap">Poziom trudności stawki</span>
+        <div class="seg" id="diffSeg">
+          <button data-diff="training">Treningowy</button>
+          <button data-diff="easy">Łatwy</button>
+          <button data-diff="realistic" class="active">Realistyczny</button>
+          <button data-diff="hard">Trudny</button>
+        </div>
+        <div id="diffInfo" class="notice"></div>
+      </div>
+      <div class="field hidden" id="trainingTargetWrap">
+        <label class="cap" for="inpTrainingScale">Mnożnik spowolnienia stawki (tryb treningowy)</label>
+        <input type="number" id="inpTrainingScale" min="1.15" max="4.0" step="0.05" value="1.75" />
+      </div>
+      <div class="field">
+        <span class="cap">Szybkie przełączniki (pełna edycja pod kołem zębatym)</span>
+        <label class="toggle-row">
+          <span>Tabela na żywo (wyłączona znika na czas rundy)</span>
+          <input type="checkbox" id="chkLive" checked />
+        </label>
+        <label class="toggle-row">
+          <span>Inspekcja 15 s (0 → 15 → 17 s, głos PL)</span>
+          <input type="checkbox" id="chkInsp" checked />
+        </label>
+        <label class="toggle-row">
+          <span>Ukrywaj czas podczas ułożenia</span>
+          <input type="checkbox" id="chkHideSolve" />
+        </label>
+        <label class="toggle-row">
+          <span>Kalkulator BPA / WPA i progu awansu</span>
+          <input type="checkbox" id="chkBpa" checked />
+        </label>
+      </div>
+      <div class="field">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="cap">Wybrane konkurencje</span>
+          <div style="display:flex;gap:4px;">
+            <button id="btnEvAll" style="padding:3px 7px;font-size:10px;">Wszystkie</button>
+            <button id="btnEvNone" style="padding:3px 7px;font-size:10px;">Żadne</button>
+          </div>
+        </div>
+        <div id="eventsBox" class="events-grid">
+          <span class="cap" style="grid-column:1/-1;padding:6px 0;">Załaduj zawody, aby wybrać konkurencje.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="setup-panel">
+      <div class="panel-title">
+        <h2>03 / Harmonogram, cutoffy i limity DNF</h2>
+        <span class="cap mono" id="schedCount">0 RUND</span>
+      </div>
+      <div class="table-frame">
+        <table>
+          <thead>
+            <tr><th>#</th><th>Konkurencja / Runda</th><th>Format</th><th>Cutoff</th><th>Limit DNF</th><th>Awans</th><th>Lista</th></tr>
+          </thead>
+          <tbody id="schedBody">
+            <tr><td colspan="7" style="text-align:center;color:var(--ink-dim);padding:26px;">Brak załadowanego harmonogramu.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <button id="btnStart" class="primary" style="padding:12px;font-size:12px;" disabled>Rozpocznij symulację zawodów</button>
+    </section>
+  </main>
+
+  <!-- STANOWISKO -->
+  <section id="viewStation" class="hidden">
+    <nav class="ribbon" id="roundRibbon"></nav>
+    <div class="workspace" id="workspace">
+      <div class="station">
+        <div class="meta-strip" id="roundMeta"></div>
+        <div class="scramble-panel">
+          <div class="scramble-head">
+            <span class="cap" id="scrambleLabel">ALGORYTM MIESZAJĄCY / PRÓBA 1</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <div id="mbldCountWrap" class="hidden" style="display:flex;align-items:center;gap:5px;">
+                <span class="cap">Kostki MBLD</span>
+                <input type="number" id="inpMbldCount" min="2" max="40" value="3" style="width:54px;padding:3px 6px;" />
+              </div>
+              <button id="btnNewScramble" style="padding:4px 9px;">Nowy</button>
+            </div>
+          </div>
+          <div id="scrambleAlg" class="scramble-alg">Inicjalizacja generatora WCA...</div>
+        </div>
+
+        <div class="chrono-bed" id="chronoBed">
+          <div id="chronoWrap" style="width:100%;display:flex;flex-direction:column;align-items:center;">
+            <div id="chronoDisplay" class="chrono-readout">0.00</div>
+            <div id="chronoSub" class="chrono-caption">SPACJA: START INSPEKCJI</div>
+            <div id="inspGauge" class="insp-gauge hidden">
+              <div class="insp-track">
+                <div class="insp-zone-8"></div>
+                <div class="insp-zone-12"></div>
+                <div class="insp-zone-15"></div>
+                <div id="inspFill" class="insp-fill"></div>
+              </div>
+              <div class="insp-labels"><span>0 s</span><span>8 s</span><span>12 s</span><span>15 s (+2)</span><span>17 s (DNF)</span></div>
+            </div>
+          </div>
+
+          <div id="manualWrap" class="manual-panel hidden">
+            <span class="cap" id="manualHint">WPISZ CZAS (NP. 10.84, 1:12.40, 10.84+, DNF) I ENTER</span>
+            <input type="text" id="inpManual" class="manual-field" autocomplete="off" placeholder="0.00" />
+            <div id="mbldManualBox" class="mbld-inputs hidden">
+              <div><span class="cap">Ułożone</span><input type="number" id="inpMbldSolved" min="0" max="99" value="2" style="width:100%;" /></div>
+              <div><span class="cap">Próbowane</span><input type="number" id="inpMbldAttempted" min="2" max="99" value="3" style="width:100%;" /></div>
+              <div><span class="cap">Czas (mm:ss)</span><input type="text" id="inpMbldTime" value="08:30" style="width:100%;" /></div>
+            </div>
+            <div style="display:flex;gap:6px;width:100%;">
+              <button id="btnManualOk" class="primary" style="flex:1;padding:9px;">Zapisz</button>
+              <button id="btnManualDnf" class="danger" style="padding:9px 16px;">DNF</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="scorecard">
+          <div class="scorecard-top">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <span class="cap">KARTA SĘDZIOWSKA</span>
+              <button id="stationModeBadge" class="mode-link" title="Otwórz ustawienia">SPACJA</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+              <button id="btnPenOk" style="padding:4px 8px;">OK</button>
+              <button id="btnPenP2" style="padding:4px 8px;">+2</button>
+              <button id="btnPenDnf" class="danger" style="padding:4px 8px;">DNF</button>
+              <button id="btnUndo" style="padding:4px 8px;">Cofnij</button>
+            </div>
+          </div>
+          <div class="attempts-bar" id="attemptsBar"></div>
+          <div class="metrics-strip" id="metricsStrip"></div>
+          <div id="verdictBox" class="verdict hidden">
+            <div>
+              <div class="cap" id="verdictSub">STATUS RUNDY</div>
+              <div id="verdictText" style="font-size:14px;font-weight:700;margin-top:2px;"></div>
+            </div>
+            <button id="btnNextRound" class="primary">Następna runda</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="paneResizer" class="pane-resizer" title="Przeciągnij, aby zmienić szerokość tabeli"></div>
+
+      <aside id="standingsPane" class="standings">
+        <div class="standings-bar">
+          <div>
+            <div class="cap" id="standingsTitle">TABELA RUNDY / NA ŻYWO</div>
+            <div class="mono" style="font-size:12px;font-weight:600;" id="standingsCount">0 ZAWODNIKÓW</div>
+          </div>
+          <div class="mono" style="font-size:11px;color:var(--ink-sec);" id="standingsAdv"></div>
+        </div>
+        <div class="standings-body" id="standingsScroll">
+          <table class="rank-table">
+            <thead id="rankHead"></thead>
+            <tbody id="rankBody"></tbody>
+          </table>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- MODAL: USTAWIENIA -->
+  <div id="modalSettings" class="modal-bg hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span class="cap" style="color:var(--ink);">USTAWIENIA STANOWISKA I SPRZĘTU</span>
+        <button id="closeSettings">Zamknij</button>
+      </div>
+      <div class="modal-content">
+        <div class="settings-group">
+          <span class="cap">1. Pomiar czasu i GAN Smart Timer (Bluetooth)</span>
+          <div class="seg cols-3" id="setModeSeg">
+            <button data-mode="space">Spacja</button>
+            <button data-mode="gan">GAN BLE</button>
+            <button data-mode="manual">Ręcznie</button>
+          </div>
+          <div id="setBleStatus" class="notice">GAN BLE: brak połączenia. Wymagany Chrome lub Edge przez HTTPS (np. GitHub Pages) albo localhost.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="btnSetBleConnect" class="primary">Połącz GAN Smart Timer</button>
+            <button id="btnSetBleDisconnect" class="danger" disabled>Rozłącz</button>
+          </div>
+          <div class="log-box" id="setBleLog">Protokół GATT 0xFFF0 / 0xFFF5 (GAN Smart Timer, GAN Halo).</div>
+        </div>
+        <div class="settings-group">
+          <span class="cap">2. Chronometr i reguły inspekcji</span>
+          <label class="toggle-row">
+            <span>Inspekcja 15 s (liczenie 0 → 15 → 17 s, głos: osiem / dwanaście)</span>
+            <input type="checkbox" id="setChkInsp" />
+          </label>
+          <label class="toggle-row">
+            <span>Ukrywaj czas podczas ułożenia (wyświetla --.--)</span>
+            <input type="checkbox" id="setChkHideSolve" />
+          </label>
+          <label class="toggle-row">
+            <span>Kalkulator BPA / WPA oraz czasu wymaganego do awansu</span>
+            <input type="checkbox" id="setChkBpa" />
+          </label>
+        </div>
+        <div class="settings-group">
+          <span class="cap">3. Tabela wyników i układ ekranu</span>
+          <label class="toggle-row">
+            <span>Tabela wyników na żywo (po wyłączeniu znika na czas rundy)</span>
+            <input type="checkbox" id="setChkLive" />
+          </label>
+          <div class="range-row">
+            <div class="range-head">
+              <span>Szerokość panelu tabeli wyników (ekran komputera)</span>
+              <span class="mono" id="setTableWidthVal" style="font-weight:700;">48%</span>
+            </div>
+            <input type="range" id="setTableWidth" min="26" max="66" step="1" value="48" />
+          </div>
+          <div class="field" style="margin-top:4px;">
+            <span class="cap">Motyw kolorystyczny</span>
+            <div class="seg cols-2" id="setThemeSeg">
+              <button data-theme-opt="light">Jasny (Papier)</button>
+              <button data-theme-opt="dark">Ciemny (Grafit)</button>
+            </div>
+          </div>
+        </div>
+        <div class="settings-group">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="cap">4. Silnik algorytmów mieszających</span>
+            <span class="mono" id="setEngineTag" style="font-size:11px;font-weight:600;">INICJALIZACJA</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: HISTORIA -->
+  <div id="modalHistory" class="modal-bg hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span class="cap" style="color:var(--ink);">HISTORIA ZAWODÓW I ZAPIS JSON</span>
+        <button id="closeHistory">Zamknij</button>
+      </div>
+      <div class="modal-content">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="btnExport">Eksportuj bieżącą sesję (.json)</button>
+          <button id="btnImport">Importuj zapis (.json)</button>
+          <input type="file" id="fileImport" accept=".json" class="hidden" />
+        </div>
+        <div class="panel-title">
+          <h2>Zakończone symulacje</h2>
+          <button id="btnClearHist" class="danger" style="padding:3px 8px;font-size:10px;">Wyczyść</button>
+        </div>
+        <div id="historyBody"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PROTOKÓŁ KOŃCOWY -->
+  <div id="modalSummary" class="modal-bg hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span class="cap" style="color:var(--ink);">PROTOKÓŁ KOŃCOWY ZAWODÓW</span>
+        <button id="closeSummary">Zamknij</button>
+      </div>
+      <div class="modal-content" id="summaryContent"></div>
+    </div>
+  </div>
+
+  <script>
+    'use strict';
+
+    const WCA_EVENTS = {
+      '333':    { name: '3x3x3',       short: '3x3',   insp: true,  kind: 'time', cv: 0.082, dnf: 0.012, p2: 0.025, fallbackMean: 1850 },
+      '222':    { name: '2x2x2',       short: '2x2',   insp: true,  kind: 'time', cv: 0.155, dnf: 0.018, p2: 0.032, fallbackMean: 620  },
+      '444':    { name: '4x4x4',       short: '4x4',   insp: true,  kind: 'time', cv: 0.066, dnf: 0.016, p2: 0.020, fallbackMean: 6800 },
+      '555':    { name: '5x5x5',       short: '5x5',   insp: true,  kind: 'time', cv: 0.055, dnf: 0.012, p2: 0.018, fallbackMean: 12500 },
+      '666':    { name: '6x6x6',       short: '6x6',   insp: true,  kind: 'time', cv: 0.050, dnf: 0.018, p2: 0.015, fallbackMean: 23500 },
+      '777':    { name: '7x7x7',       short: '7x7',   insp: true,  kind: 'time', cv: 0.048, dnf: 0.015, p2: 0.015, fallbackMean: 34500 },
+      '333bf':  { name: '3x3x3 BLD',   short: '3BLD',  insp: false, kind: 'time', cv: 0.120, dnf: 0.420, p2: 0.014, fallbackMean: 11000 },
+      '333fm':  { name: '3x3x3 FMC',   short: 'FMC',   insp: false, kind: 'fmc',  cv: 0.095, dnf: 0.050, p2: 0.000, fallbackMean: 36 },
+      '333oh':  { name: '3x3x3 OH',    short: 'OH',    insp: true,  kind: 'time', cv: 0.086, dnf: 0.015, p2: 0.025, fallbackMean: 2900 },
+      'clock':  { name: 'Clock',       short: 'Clock', insp: true,  kind: 'time', cv: 0.125, dnf: 0.045, p2: 0.006, fallbackMean: 1350 },
+      'minx':   { name: 'Megaminx',    short: 'Minx',  insp: true,  kind: 'time', cv: 0.060, dnf: 0.010, p2: 0.018, fallbackMean: 9800 },
+      'pyram':  { name: 'Pyraminx',    short: 'Pyra',  insp: true,  kind: 'time', cv: 0.145, dnf: 0.014, p2: 0.028, fallbackMean: 850  },
+      'skewb':  { name: 'Skewb',       short: 'Skewb', insp: true,  kind: 'time', cv: 0.155, dnf: 0.016, p2: 0.026, fallbackMean: 920  },
+      'sq1':    { name: 'Square-1',    short: 'Sq-1',  insp: true,  kind: 'time', cv: 0.130, dnf: 0.032, p2: 0.022, fallbackMean: 3200 },
+      'fto':    { name: 'FTO',         short: 'FTO',   insp: true,  kind: 'time', cv: 0.082, dnf: 0.016, p2: 0.022, fallbackMean: 3100 },
+      '444bf':  { name: '4x4x4 BLD',   short: '4BLD',  insp: false, kind: 'time', cv: 0.130, dnf: 0.500, p2: 0.010, fallbackMean: 42000 },
+      '555bf':  { name: '5x5x5 BLD',   short: '5BLD',  insp: false, kind: 'time', cv: 0.130, dnf: 0.550, p2: 0.010, fallbackMean: 96000 },
+      '333mbf': { name: '3x3x3 MBLD',  short: 'MBLD',  insp: false, kind: 'mbld', cv: 0.150, dnf: 0.180, p2: 0.000, fallbackMean: 4 }
+    };
+
+    const FORMATS = {
+      'a': { label: 'Ao5', count: 5, calc: 'ao5' },
+      'm': { label: 'Mo3', count: 3, calc: 'mo3' },
+      '3': { label: 'Bo3', count: 3, calc: 'best' },
+      '2': { label: 'Bo2', count: 2, calc: 'best' },
+      '1': { label: 'Bo1', count: 1, calc: 'best' }
+    };
+
+    const DIFFS = {
+      training: { name: 'Treningowy', mult: 1.75, cvMult: 1.38, dnfMult: 1.90, desc: 'Treningowy: rywale są silnie spowolnieni (domyślnie 1.75x PR, regulowane poniżej) i częściej popełniają błędy.' },
+      easy:     { name: 'Łatwy',      mult: 1.14, cvMult: 1.15, dnfMult: 1.28, desc: 'Łatwy: stawka układa średnio o 14% wolniej od oficjalnych PR, z lekko podwyższonym rozrzutem.' },
+      realistic:{ name: 'Realistyczny',mult: 1.03, cvMult: 1.00, dnfMult: 1.00, desc: 'Realistyczny: wyniki losowane wokół oficjalnych PR (1.03x) z naturalnym rozrzutem. Wyraźnie szybszy zawodnik ma ok. 80%+ szansy na wygraną. Debiutanci trafiają do drugiej połowy stawki.' },
+      hard:     { name: 'Trudny',     mult: 0.95, cvMult: 0.82, dnfMult: 0.65, desc: 'Trudny: wysoka forma stawki (0.95x PR), mały rozrzut i rzadkie DNF-y.' }
+    };
+
+    const KEY_ACTIVE = 'chronometr_wca_active_v4';
+    const KEY_HIST   = 'chronometr_wca_history_v4';
+    const KEY_PREFS  = 'chronometr_wca_prefs_v4';
+
+    const DEFAULT_STATE = {
+      compId: null, compName: null, playerName: 'TY (ZAWODNIK)',
+      difficulty: 'realistic', trainingScale: 1.75, inputMode: 'space',
+      liveTable: true, inspectionEnabled: true, hideTimeDuringSolve: false,
+      showBpaWpa: true, tableWidthPct: 48, rounds: [], currentRoundIndex: 0,
+      startedAt: null, finished: false
+    };
+
+    let loadedWcif = null;
+    let selectedEvents = new Set();
+    let state = { ...DEFAULT_STATE };
+
+    const rt = {
+      phase: 'idle', inspStart: 0, inspRaf: null, spoken8: false, spoken12: false,
+      inspPenalty: 0, holdTimer: null, holdFromInsp: false, solveStart: 0,
+      solveRaf: null, lastStopAt: 0, scramble: '', scramblerKind: 'loading', audioCtx: null
+    };
+
+    const gan = { device: null, server: null, char: null, connected: false, lastState: -1 };
+
+    /* --- POMOCNICZE I FORMATOWANIE --- */
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>').replace(/"/g, '"');
+    }
+
+    function fmtCs(cs) {
+      if (cs === -1) return 'DNF';
+      if (cs === -2) return 'DNS';
+      if (!cs || cs <= 0) return '';
+      const sec = Math.floor(cs / 100);
+      const frac = String(cs % 100).padStart(2, '0');
+      if (sec < 60) return `${sec}.${frac}`;
+      return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}.${frac}`;
+    }
+
+    function decodeMbld(val) {
+      if (!val || val <= 0) return null;
+      const missed = val % 100;
+      const timeSec = Math.floor(val / 100) % 100000;
+      const diff = 99 - Math.floor(val / 10000000);
+      const solved = diff + missed;
+      return { solved, attempted: solved + missed, missed, points: diff, timeSec };
+    }
+
+    function encodeMbld(solved, attempted, timeSec) {
+      const missed = attempted - solved;
+      const points = solved - missed;
+      if (solved < 2 || points < 0) return -1;
+      return (99 - points) * 10000000 + Math.min(99999, Math.max(0, Math.round(timeSec))) * 100 + missed;
+    }
+
+    function fmtRes(val, eventId, isAvg = false) {
+      if (val === -1) return 'DNF';
+      if (val === -2) return 'DNS';
+      if (!val || val <= 0) return '';
+      const ev = WCA_EVENTS[eventId] || WCA_EVENTS['333'];
+      if (ev.kind === 'fmc') return isAvg ? (val / 100).toFixed(2) : String(val);
+      if (ev.kind === 'mbld') {
+        const d = decodeMbld(val);
+        return d ? `${d.solved}/${d.attempted} ${Math.floor(d.timeSec / 60)}:${String(d.timeSec % 60).padStart(2, '0')}` : 'DNF';
+      }
+      return fmtCs(val);
+    }
+
+    function effVal(att) {
+      if (!att) return 0;
+      if (typeof att === 'number') return att;
+      if (att.dnf || att.result === -1) return -1;
+      if (att.dns || att.result === -2) return -2;
+      if (!att.result || att.result <= 0) return 0;
+      return att.result + (att.plus2 ? 200 : 0);
+    }
+
+    function calcStats(list, format, eventId) {
+      const f = FORMATS[format] || FORMATS['a'];
+      const vals = list.map(effVal);
+      const done = vals.filter(v => v !== 0 && v !== -2);
+      const good = done.filter(v => v > 0);
+      const best = good.length ? Math.min(...good) : (done.length ? -1 : 0);
+      let average = 0;
+      const isFmc = eventId === '333fm';
+
+      if (f.calc === 'ao5' && vals.length === 5 && vals.every(v => v !== 0)) {
+        if (vals.filter(v => v < 0).length >= 2) average = -1;
+        else {
+          const s = vals.map(v => v < 0 ? Infinity : v).sort((a, b) => a - b);
+          const mid = s[1] + s[2] + s[3];
+          average = isFmc ? Math.round((mid * 100) / 3) : Math.round(mid / 3);
+        }
+      } else if (f.calc === 'mo3' && vals.length === 3 && vals.every(v => v !== 0)) {
+        if (vals.some(v => v < 0)) average = -1;
+        else {
+          const sum = vals[0] + vals[1] + vals[2];
+          average = isFmc ? Math.round((sum * 100) / 3) : Math.round(sum / 3);
+        }
+      }
+      return { best, average, vals };
+    }
+
+    function compareRows(a, b, format) {
+      if (format === 'a' || format === 'm') {
+        const aOk = a.average > 0, bOk = b.average > 0;
+        if (aOk !== bOk) return aOk ? -1 : 1;
+        if (aOk && a.average !== b.average) return a.average - b.average;
+      }
+      const aB = a.best > 0, bB = b.best > 0;
+      if (aB !== bB) return aB ? -1 : 1;
+      if (aB && a.best !== b.best) return a.best - b.best;
+      return a.name.localeCompare(b.name);
+    }
+
+    function roundLabel(r) {
+      const ev = WCA_EVENTS[r.eventId] || { short: r.eventId };
+      return `${ev.short} ${r.isFinal ? 'Finał' : 'R' + r.roundNumber}`;
+    }
+
+    function getCumulativeGroupIds(round) {
+      return (round.timeLimit && Array.isArray(round.timeLimit.cumulativeRoundIds) && round.timeLimit.cumulativeRoundIds.length > 0)
+        ? round.timeLimit.cumulativeRoundIds : null;
+    }
+
+    function getPlayerCumulativeUsed(round) {
+      const ids = getCumulativeGroupIds(round);
+      if (!ids) return 0;
+      let total = 0;
+      for (const r of state.rounds) {
+        if (!ids.includes(r.id)) continue;
+        for (const a of (r.playerAttempts || [])) {
+          if (a && a.rawCs > 0) total += a.rawCs + (a.plus2 ? 200 : 0);
+        }
+      }
+      return total;
+    }
+
+    /* --- GENERATOR SCRAMBLE'ÓW WCA (18 KONKURENCJI W TYM FTO) --- */
+    let cubingMod = null, cubingTried = false;
+    async function loadCubing() {
+      if (cubingMod) return cubingMod;
+      if (cubingTried) return null;
+      cubingTried = true;
+      try {
+        cubingMod = await import('https://cdn.cubing.net/v0/js/cubing/scramble');
+        rt.scramblerKind = 'wca';
+        return cubingMod;
+      } catch (_) {
+        rt.scramblerKind = 'offline';
+        return null;
+      }
+    }
+
+    function rInt(n) { return Math.floor(Math.random() * n); }
+    function rPick(arr) { return arr[rInt(arr.length)]; }
+
+    function offlineScramble(eventId, mbldCount = 3) {
+      const mods = ['', "'", '2'];
+      const axis = { U:0, D:0, Uw:0, Dw:0, '3Uw':0, '3Dw':0, R:1, L:1, Rw:1, Lw:1, '3Rw':1, '3Lw':1, F:2, B:2, Fw:2, Bw:2, '3Fw':2, '3Bw':2 };
+      function seq(faces, len) {
+        const out = []; let lastF = '', lastA = -1, prevA = -1;
+        while (out.length < len) {
+          const f = rPick(faces), a = axis[f] ?? 0;
+          if (f === lastF || (a === lastA && a === prevA)) continue;
+          out.push(f + rPick(mods)); prevA = lastA; lastA = a; lastF = f;
+        }
+        return out.join(' ');
+      }
+      if (eventId === 'fto') {
+        const faces = ['U', 'D', 'F', 'B', 'L', 'R', 'BL', 'BR'];
+        const fAxis = { U:0, D:0, F:1, B:1, L:2, BR:2, R:3, BL:3 };
+        const out = []; let lastF = '', lastA = -1, prevA = -1;
+        while (out.length < 30) {
+          const f = rPick(faces), a = fAxis[f];
+          if (f === lastF || (a === lastA && a === prevA)) continue;
+          out.push(f + (rInt(2) ? "'" : '')); prevA = lastA; lastA = a; lastF = f;
+        }
+        return out.join(' ');
+      }
+      if (eventId === '222') return seq(['U', 'R', 'F'], 11);
+      if (eventId === '333' || eventId === '333oh') return seq(['U', 'D', 'R', 'L', 'F', 'B'], 20);
+      if (eventId === '333fm') return `R' U' F ${seq(['U', 'D', 'R', 'L', 'F', 'B'], 18)} R' U' F`;
+      if (eventId === '333bf') {
+        const w = [rPick(['', 'Rw', "Rw'", 'Rw2', 'Fw', "Fw'"]), rPick(['', 'Uw', "Uw'", 'Uw2'])].filter(Boolean).join(' ');
+        return (seq(['U', 'D', 'R', 'L', 'F', 'B'], 20) + (w ? ' ' + w : '')).trim();
+      }
+      if (eventId === '333mbf') {
+        const arr = []; for (let i = 1; i <= mbldCount; i++) arr.push(`${i}) ${offlineScramble('333bf')}`);
+        return arr.join('\n');
+      }
+      if (eventId === '444' || eventId === '444bf') return seq(['U', 'D', 'R', 'L', 'F', 'B', 'Uw', 'Rw', 'Fw'], 46);
+      if (eventId === '555' || eventId === '555bf') return seq(['U', 'D', 'R', 'L', 'F', 'B', 'Uw', 'Dw', 'Rw', 'Lw', 'Fw', 'Bw'], 60);
+      if (eventId === '666') return seq(['U', 'D', 'R', 'L', 'F', 'B', 'Uw', 'Dw', 'Rw', 'Lw', 'Fw', 'Bw', '3Uw', '3Rw', '3Fw'], 80);
+      if (eventId === '777') return seq(['U', 'D', 'R', 'L', 'F', 'B', 'Uw', 'Dw', 'Rw', 'Lw', 'Fw', 'Bw', '3Uw', '3Dw', '3Rw', '3Lw', '3Fw', '3Bw'], 100);
+      if (eventId === 'pyram' || eventId === 'skewb') {
+        const m = []; let last = '';
+        for (let i = 0; i < 11; i++) {
+          let f; do { f = rPick(['U', 'L', 'R', 'B']); } while (f === last);
+          last = f; m.push(f + rPick(['', "'"]));
+        }
+        if (eventId === 'pyram') ['u', 'l', 'r', 'b'].forEach(t => { const v = rInt(3); if (v === 1) m.push(t); else if (v === 2) m.push(t + "'"); });
+        return m.join(' ');
+      }
+      if (eventId === 'clock') {
+        const t = () => { const v = rInt(12) - 5; return v >= 0 ? `${v}+` : `${Math.abs(v)}-`; };
+        return `${['UR','DR','DL','UL','U','R','D','L','ALL'].map(p => p + t()).join(' ')} y2 ${['U','R','D','L','ALL'].map(p => p + t()).join(' ')}`;
+      }
+      if (eventId === 'minx') {
+        const rows = [];
+        for (let r = 0; r < 7; r++) {
+          const l = []; for (let i = 0; i < 5; i++) { l.push('R' + (rInt(2) ? '++' : '--')); l.push('D' + (rInt(2) ? '++' : '--')); }
+          l.push(rInt(2) ? 'U' : "U'"); rows.push(l.join(' '));
+        }
+        return rows.join('\n');
+      }
+      if (eventId === 'sq1') {
+        const out = [];
+        for (let i = 0; i < 13; i++) {
+          let a = 0, b = 0; while (a === 0 && b === 0) { a = rInt(12) - 5; b = rInt(12) - 5; }
+          out.push(`(${a},${b})`);
+        }
+        return out.join(' / ');
+      }
+      return seq(['U', 'D', 'R', 'L', 'F', 'B'], 20);
+    }
+
+    async function fetchScramble(eventId, mbldCount = 3) {
+      const mod = await loadCubing();
+      updateEngineTag();
+      if (mod && mod.randomScrambleForEvent) {
+        try {
+          if (eventId === '333mbf') {
+            const lines = [];
+            for (let i = 1; i <= mbldCount; i++) lines.push(`${i}) ${(await mod.randomScrambleForEvent('333bf')).toString()}`);
+            return lines.join('\n');
+          }
+          return (await mod.randomScrambleForEvent(eventId)).toString();
+        } catch (_) {
+          return offlineScramble(eventId, mbldCount);
+        }
+      }
+      return offlineScramble(eventId, mbldCount);
+    }
+
+    function updateEngineTag() {
+      const el = document.getElementById('setEngineTag');
+      if (!el) return;
+      if (rt.scramblerKind === 'wca') { el.textContent = 'WCA RANDOM-STATE (CUBING.JS)'; el.style.color = 'var(--sig-green)'; }
+      else if (rt.scramblerKind === 'offline') { el.textContent = 'TRYB OFFLINE (ZAPASOWY)'; el.style.color = 'var(--sig-ochre)'; }
+      else el.textContent = 'ŁADOWANIE WCA...';
+    }
+
+    /* --- SYMULACJA PRZECIWNIKÓW --- */
+    function gauss() {
+      let u = 0, v = 0; while (u === 0) u = Math.random(); while (v === 0) v = Math.random();
+      return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    function getEventCompetitors(wcif, eventId) {
+      const out = [];
+      for (const p of (wcif.persons || [])) {
+        if (!p.registration || p.registration.status !== 'accepted') continue;
+        if (!Array.isArray(p.registration.eventIds) || !p.registration.eventIds.includes(eventId)) continue;
+        const pbs = p.personalBests || [];
+        const avg = pbs.find(b => b.eventId === eventId && b.type === 'average');
+        const sin = pbs.find(b => b.eventId === eventId && b.type === 'single');
+        out.push({
+          id: String(p.wcaUserId || p.registrantId || Math.random().toString(36).slice(2)),
+          name: p.name || 'Zawodnik',
+          wcaId: p.wcaId || null,
+          avgPr: avg ? avg.best : null,
+          singlePr: sin ? sin.best : null,
+          isDebutant: !avg && !sin
+        });
+      }
+      return out;
+    }
+
+    function assignSkillBaselines(pool, eventId) {
+      const ev = WCA_EVENTS[eventId] || WCA_EVENTS['333'];
+      const known = [];
+      for (const c of pool) {
+        if (c.baseSkill) { known.push(c.baseSkill); continue; }
+        if (ev.kind === 'mbld') {
+          const d = c.singlePr ? decodeMbld(c.singlePr) : null;
+          if (d) { c.baseSkill = Math.max(2, d.points); known.push(c.baseSkill); }
+        } else if (ev.kind === 'fmc') {
+          if (c.avgPr) c.baseSkill = c.avgPr / 100;
+          else if (c.singlePr) c.baseSkill = c.singlePr * 1.15;
+          if (c.baseSkill) known.push(c.baseSkill);
+        } else {
+          if (c.avgPr) c.baseSkill = c.avgPr;
+          else if (c.singlePr) c.baseSkill = Math.round(c.singlePr * 1.24);
+          if (c.baseSkill) known.push(c.baseSkill);
+        }
+      }
+      known.sort((a, b) => ev.kind === 'mbld' ? b - a : a - b);
+
+      for (const c of pool) {
+        if (c.baseSkill) continue;
+        if (known.length >= 4) {
+          const ref = known[Math.min(known.length - 1, Math.floor((0.55 + Math.random() * 0.37) * known.length))];
+          c.baseSkill = ev.kind === 'mbld'
+            ? Math.max(2, Math.round(ref * (0.75 + Math.random() * 0.28)))
+            : Math.round(ref * (0.97 + Math.random() * 0.14));
+        } else {
+          c.baseSkill = Math.round(ev.fallbackMean * (0.9 + Math.random() * 0.4));
+        }
+      }
+    }
+
+    function simulateOpponent(comp, round) {
+      const ev = WCA_EVENTS[round.eventId] || WCA_EVENTS['333'];
+      const diff = DIFFS[state.difficulty] || DIFFS.realistic;
+      const mult = state.difficulty === 'training' ? (state.trainingScale || diff.mult) : diff.mult;
+      const totalAtt = (FORMATS[round.format] || FORMATS['a']).count;
+      const cutoff = round.cutoff;
+      const tLimit = round.timeLimit;
+      const isCum = tLimit && Array.isArray(tLimit.cumulativeRoundIds) && tLimit.cumulativeRoundIds.length > 0;
+      const limCs = tLimit ? tLimit.centiseconds : null;
+
+      const roundForm = 1 + gauss() * 0.026 * diff.cvMult;
+      const debCv = comp.isDebutant ? 1.30 : 1.0;
+      const attempts = [];
+      let cumUsed = 0, passedCut = !cutoff;
+
+      for (let i = 0; i < totalAtt; i++) {
+        if ((cutoff && i === cutoff.numberOfAttempts && !passedCut) || (isCum && limCs && cumUsed >= limCs)) {
+          while (attempts.length < totalAtt) attempts.push(-2);
+          break;
+        }
+        let val = -1;
+        const dnfProb = Math.min(0.86, ev.dnf * diff.dnfMult * (comp.isDebutant ? 1.4 : 1.0));
+        if (Math.random() < dnfProb) {
+          val = -1;
+          if (isCum && limCs) cumUsed += Math.min(limCs - cumUsed, Math.round((comp.baseSkill || 3000) * 1.05));
+        } else if (ev.kind === 'mbld') {
+          const pts = Math.max(2, Math.round((comp.baseSkill / mult) * (1 + gauss() * 0.2)));
+          const att = Math.max(2, pts + rInt(3));
+          const miss = Math.min(Math.floor(att / 2), Math.max(0, Math.round(Math.abs(gauss()) * 1.25)));
+          val = encodeMbld(att - miss, att, Math.min(3600, Math.max(90, Math.round(att * (165 + Math.random() * 135)))));
+        } else if (ev.kind === 'fmc') {
+          const z = gauss();
+          const m = Math.round(comp.baseSkill * mult * roundForm * (1 + (z > 0 ? z * 1.15 : z * 0.88) * ev.cv * diff.cvMult * debCv));
+          val = Math.max(comp.singlePr ? Math.max(19, Math.round(comp.singlePr * 0.88)) : 20, Math.min(80, m));
+        } else {
+          const z = gauss();
+          let rawCs = Math.round(comp.baseSkill * mult * roundForm * (1 + (z > 0 ? z * 1.14 : z * 0.86) * ev.cv * diff.cvMult * debCv));
+          rawCs = Math.max(comp.singlePr ? Math.max(40, Math.round(comp.singlePr * 0.83)) : 50, rawCs);
+          const finalCs = rawCs + (Math.random() < ev.p2 * (diff.dnfMult > 1 ? 1.2 : 0.95) ? 200 : 0);
+          if (limCs) {
+            if (isCum) {
+              if (cumUsed + finalCs >= limCs) { cumUsed = limCs; val = -1; }
+              else { cumUsed += finalCs; val = finalCs; }
+            } else val = finalCs >= limCs ? -1 : finalCs;
+          } else val = finalCs;
+        }
+        attempts.push(val);
+        if (cutoff && i < cutoff.numberOfAttempts && val > 0 && val < cutoff.attemptResult) passedCut = true;
+      }
+
+      const st = calcStats(attempts, round.format, round.eventId);
+      const rnd = Math.random();
+      let startOffset = 0;
+      if (totalAtt === 1) startOffset = rnd < 0.5 ? 1 : 0;
+      else if (rnd < 0.30) startOffset = totalAtt;
+      else if (rnd < 0.55) startOffset = 2;
+      else if (rnd < 0.80) startOffset = 1;
+      else startOffset = 0;
+
+      return {
+        id: comp.id, name: comp.name, wcaId: comp.wcaId, isDebutant: comp.isDebutant,
+        avgPr: comp.avgPr, singlePr: comp.singlePr, baseSkill: comp.baseSkill,
+        attempts, best: st.best, average: st.average, passedCutoff: passedCut, startOffset
+      };
+    }
+
+    function ensureRoundSimulated(round) {
+      if (round.simResults && round.simResults.length > 0) return;
+      assignSkillBaselines(round.competitorPool, round.eventId);
+      round.simResults = round.competitorPool.map(c => simulateOpponent(c, round));
+    }
+
+    function calcAdvCount(round, validTotal, allTotal) {
+      const adv = round.advancementCondition;
+      if (!adv) return 0;
+      const wcaMax75 = allTotal < 4 ? Math.max(1, allTotal - 1) : Math.floor(allTotal * 0.75);
+      if (adv.type === 'ranking') return Math.min(adv.level, wcaMax75, validTotal);
+      if (adv.type === 'percent') return Math.min(Math.floor((allTotal * adv.level) / 100), wcaMax75, validTotal);
+      return Math.min(wcaMax75, validTotal);
+    }
+
+    /* --- PARSER WCIF, API WCA I ZESTAW WZORCOWY --- */
+    function parseScheduleMap(wcif) {
+      const map = {};
+      function walk(acts) {
+        if (!Array.isArray(acts)) return;
+        for (const a of acts) {
+          if (a.activityCode && /^[a-z0-9]+-r\d+$/.test(a.activityCode)) {
+            const ts = a.startTime ? Date.parse(a.startTime) : Infinity;
+            if (!(a.activityCode in map) || ts < map[a.activityCode]) map[a.activityCode] = ts;
+          }
+          if (a.childActivities) walk(a.childActivities);
+        }
+      }
+      for (const v of ((wcif.schedule && wcif.schedule.venues) || [])) for (const rm of (v.rooms || [])) walk(rm.activities);
+      return map;
+    }
+
+    function buildRounds(wcif, filter) {
+      const sMap = parseScheduleMap(wcif);
+      const rounds = [];
+      for (const ev of (wcif.events || [])) {
+        if (!WCA_EVENTS[ev.id] || (filter && !filter.has(ev.id))) continue;
+        const evRounds = ev.rounds || [];
+        const poolR1 = getEventCompetitors(wcif, ev.id);
+        evRounds.forEach((r, idx) => {
+          rounds.push({
+            id: r.id, eventId: ev.id, roundNumber: idx + 1, totalEventRounds: evRounds.length,
+            isFinal: idx === evRounds.length - 1, format: r.format || 'a',
+            cutoff: r.cutoff || null, timeLimit: r.timeLimit || null,
+            advancementCondition: r.advancementCondition || null,
+            schedTs: sMap[r.id] ?? ((idx + 1) * 1e12 + idx * 1e8),
+            initialCount: poolR1.length, competitorPool: idx === 0 ? poolR1 : [],
+            simResults: [], playerAttempts: [], status: 'pending',
+            playerAdvanced: null, playerRank: null
+          });
+        });
+      }
+      rounds.sort((a, b) => a.eventId === b.eventId ? a.roundNumber - b.roundNumber : (a.schedTs !== b.schedTs ? a.schedTs - b.schedTs : a.roundNumber - b.roundNumber));
+      return rounds;
+    }
+
+    async function searchWca(q) {
+      const box = document.getElementById('searchBox');
+      if (!q.trim()) { box.classList.add('hidden'); return; }
+      box.classList.remove('hidden');
+      box.innerHTML = '<div class="search-row"><span class="cap">Pobieranie listy z API WCA...</span></div>';
+      try {
+        const res = await fetch(`https://www.worldcubeassociation.org/api/v0/competitions?q=${encodeURIComponent(q.trim())}&per_page=15`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!Array.isArray(data) || !data.length) {
+          box.innerHTML = '<div class="search-row"><span class="cap">Brak dopasowań w bazie WCA.</span></div>';
+          return;
+        }
+        box.innerHTML = data.map(c => `
+          <div class="search-row" data-cid="${esc(c.id)}">
+            <div><div class="search-name">${esc(c.name)}</div><div class="cap">${esc(c.city || '')}, ${esc(c.country_iso2 || '')}</div></div>
+            <div class="search-meta">${esc(c.start_date || '')}<br/>${esc(c.id)}</div>
+          </div>
+        `).join('');
+        box.querySelectorAll('.search-row[data-cid]').forEach(el => {
+          el.addEventListener('click', () => {
+            const cid = el.getAttribute('data-cid');
+            document.getElementById('inpCompId').value = cid;
+            box.classList.add('hidden');
+            fetchWcif(cid);
+          });
+        });
+      } catch (err) {
+        box.innerHTML = `<div class="search-row"><span class="mono" style="color:var(--sig-red);font-size:11px;">Błąd połączenia z API WCA (${esc(err.message)}).</span></div>`;
+      }
+    }
+
+    async function fetchWcif(id) {
+      const clean = id.trim();
+      if (!clean) return;
+      setStatus(`Pobieranie WCIF: ${clean}...`, '');
+      try {
+        const res = await fetch(`https://www.worldcubeassociation.org/api/v0/competitions/${encodeURIComponent(clean)}/wcif/public`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        applyWcif(await res.json());
+      } catch (err) {
+        setStatus(`Błąd pobierania WCIF dla "${clean}" (${err.message}). Możesz wgrać plik JSON z worldcubeassociation.org/api/v0/competitions/${clean}/wcif/public.`, 'err');
+      }
+    }
+
+    function applyWcif(wcif) {
+      if (!wcif || !Array.isArray(wcif.events)) { setStatus('Nieprawidłowa struktura WCIF.', 'err'); return; }
+      loadedWcif = wcif;
+      selectedEvents = new Set(wcif.events.map(e => e.id).filter(id => WCA_EVENTS[id]));
+      const acc = (wcif.persons || []).filter(p => p.registration && p.registration.status === 'accepted').length;
+      setStatus(`Załadowano: ${wcif.name} (${wcif.id}) | Konkurencje: ${selectedEvents.size} | Zawodnicy: ${acc}`, 'ok');
+      renderSetupEvents(); renderSetupSchedule();
+    }
+
+    function setStatus(txt, cls) {
+      const el = document.getElementById('wcifStatus');
+      el.className = 'notice' + (cls ? ' ' + cls : '');
+      el.textContent = txt;
+    }
+
+    function makeDemoWcif() {
+      const surnames = ['Nowak','Kowalski','Wiśniewski','Wójcik','Kowalczyk','Kamiński','Lewandowski','Zieliński','Szymański','Woźniak','Dąbrowski','Kozłowski','Jankowski','Mazur','Kwiatkowski','Krawczyk','Piotrowski','Grabowski','Pawłowski','Michalski','Król','Wieczorek','Jabłoński','Wróbel','Nowakowski','Majewski','Olszewski','Stępień','Malinowski','Jaworski','Adamczyk','Dudek','Górski','Pawlak','Witkowski','Walczak','Sikora','Baran','Rutkowski','Szewczyk','Ostrowski','Tomaszewski','Pietrzak','Zalewski'];
+      const names = ['Jan','Piotr','Michał','Kacper','Jakub','Mateusz','Marek','Filip','Szymon','Bartosz','Dawid','Tomasz','Maciej','Adam','Kamil','Oskar','Zofia','Anna','Maja','Julia','Karolina','Natalia'];
+      const persons = [];
+      for (let i = 0; i < 44; i++) {
+        const isDeb = i >= 37, k = 0.56 + (i / 37) * 1.45;
+        const evs = ['333'];
+        if (i % 5 !== 0) evs.push('222');
+        if (i < 30) evs.push('444');
+        if (i < 24) evs.push('fto');
+        if (i < 26) evs.push('333oh');
+        if (i < 34) evs.push('pyram');
+        if (i < 16) evs.push('333bf');
+        const pbs = [];
+        if (!isDeb) {
+          const addPb = (id, base, sr) => { const a = Math.round(base * k); pbs.push({ eventId: id, type: 'average', best: a }, { eventId: id, type: 'single', best: Math.round(a * sr) }); };
+          addPb('333', 1150, 0.80);
+          if (evs.includes('222')) addPb('222', 350, 0.65);
+          if (evs.includes('444')) addPb('444', 4500, 0.86);
+          if (evs.includes('fto')) addPb('fto', 2400, 0.84);
+          if (evs.includes('333oh')) addPb('333oh', 1950, 0.82);
+          if (evs.includes('pyram')) addPb('pyram', 490, 0.68);
+          if (evs.includes('333bf')) pbs.push({ eventId: '333bf', type: 'single', best: Math.round(4400 * (0.65 + (i / 16) * 2.1)) });
+        }
+        persons.push({
+          registrantId: i + 1, wcaUserId: 20000 + i, name: `${names[i % names.length]} ${surnames[i]}`,
+          wcaId: isDeb ? null : `202${i % 5}DEMO${String(i).padStart(2, '0')}`,
+          registration: { status: 'accepted', eventIds: evs }, personalBests: pbs
+        });
+      }
+      return {
+        id: 'SilesiaTestOpen2027', name: 'Silesia Test Open 2027 (Wzorcowe + FTO)', persons,
+        events: [
+          { id: '444',   rounds: [{ id: '444-r1', format: 'a', cutoff: { numberOfAttempts: 2, attemptResult: 6000 }, timeLimit: { centiseconds: 12000, cumulativeRoundIds: [] }, advancementCondition: { type: 'ranking', level: 12 } }, { id: '444-r2', format: 'a', cutoff: null, timeLimit: { centiseconds: 12000, cumulativeRoundIds: [] }, advancementCondition: null }] },
+          { id: 'fto',   rounds: [{ id: 'fto-r1', format: 'a', cutoff: { numberOfAttempts: 2, attemptResult: 4500 }, timeLimit: { centiseconds: 9000, cumulativeRoundIds: [] }, advancementCondition: { type: 'ranking', level: 12 } }, { id: 'fto-r2', format: 'a', cutoff: null, timeLimit: { centiseconds: 9000, cumulativeRoundIds: [] }, advancementCondition: null }] },
+          { id: '333',   rounds: [{ id: '333-r1', format: 'a', cutoff: null, timeLimit: { centiseconds: 60000, cumulativeRoundIds: [] }, advancementCondition: { type: 'percent', level: 75 } }, { id: '333-r2', format: 'a', cutoff: null, timeLimit: { centiseconds: 60000, cumulativeRoundIds: [] }, advancementCondition: { type: 'ranking', level: 12 } }, { id: '333-r3', format: 'a', cutoff: null, timeLimit: { centiseconds: 60000, cumulativeRoundIds: [] }, advancementCondition: null }] },
+          { id: '222',   rounds: [{ id: '222-r1', format: 'a', cutoff: null, timeLimit: { centiseconds: 12000, cumulativeRoundIds: [] }, advancementCondition: { type: 'ranking', level: 16 } }, { id: '222-r2', format: 'a', cutoff: null, timeLimit: { centiseconds: 12000, cumulativeRoundIds: [] }, advancementCondition: null }] },
+          { id: '333oh', rounds: [{ id: '333oh-r1', format: 'a', cutoff: { numberOfAttempts: 2, attemptResult: 2500 }, timeLimit: { centiseconds: 60000, cumulativeRoundIds: ['333oh-r1'] }, advancementCondition: { type: 'ranking', level: 10 } }, { id: '333oh-r2', format: 'a', cutoff: null, timeLimit: { centiseconds: 60000, cumulativeRoundIds: [] }, advancementCondition: null }] },
+          { id: 'pyram', rounds: [{ id: 'pyram-r1', format: 'a', cutoff: null, timeLimit: { centiseconds: 12000, cumulativeRoundIds: [] }, advancementCondition: { type: 'ranking', level: 12 } }, { id: 'pyram-r2', format: 'a', cutoff: null, timeLimit: { centiseconds: 12000, cumulativeRoundIds: [] }, advancementCondition: null }] },
+          { id: '333bf', rounds: [{ id: '333bf-r1', format: '3', cutoff: null, timeLimit: { centiseconds: 60000, cumulativeRoundIds: ['333bf-r1'] }, advancementCondition: null }] }
+        ],
+        schedule: { venues: [{ rooms: [{ activities: [
+          { activityCode: '444-r1', startTime: '2027-02-06T08:30:00Z' }, { activityCode: 'fto-r1', startTime: '2027-02-06T09:10:00Z' },
+          { activityCode: '333-r1', startTime: '2027-02-06T10:00:00Z' }, { activityCode: '222-r1', startTime: '2027-02-06T11:00:00Z' },
+          { activityCode: '333oh-r1', startTime: '2027-02-06T11:45:00Z' }, { activityCode: 'pyram-r1', startTime: '2027-02-06T12:30:00Z' },
+          { activityCode: '333bf-r1', startTime: '2027-02-06T13:30:00Z' }, { activityCode: '333-r2', startTime: '2027-02-06T14:30:00Z' },
+          { activityCode: 'fto-r2', startTime: '2027-02-06T15:10:00Z' }, { activityCode: '444-r2', startTime: '2027-02-06T15:40:00Z' },
+          { activityCode: '333oh-r2', startTime: '2027-02-06T16:10:00Z' }, { activityCode: '222-r2', startTime: '2027-02-06T16:40:00Z' },
+          { activityCode: 'pyram-r2', startTime: '2027-02-06T17:10:00Z' }, { activityCode: '333-r3', startTime: '2027-02-06T17:40:00Z' }
+        ] }] }] }
+      };
+    }
+
+    /* --- AUDIO I GAN BLE --- */
+    function speakPl(text) {
+      try {
+        if (!rt.audioCtx) rt.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (rt.audioCtx.state === 'suspended') rt.audioCtx.resume();
+        const osc = rt.audioCtx.createOscillator(), g = rt.audioCtx.createGain();
+        osc.frequency.value = text === 'dwanaście' ? 880 : 660; g.gain.value = 0.07;
+        osc.connect(g); g.connect(rt.audioCtx.destination);
+        osc.start(); osc.stop(rt.audioCtx.currentTime + 0.07);
+      } catch (_) {}
+      if (!('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utt = new SpeechSynthesisUtterance(text);
+        utt.lang = 'pl-PL'; utt.rate = 1.08;
+        const pl = window.speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('pl'));
+        if (pl) utt.voice = pl;
+        window.speechSynthesis.speak(utt);
+      } catch (_) {}
+    }
+
+    const GAN_SVC_UUID = '0000fff0-0000-1000-8000-00805f9b34fb';
+    const GAN_CHAR_UUID = '0000fff5-0000-1000-8000-00805f9b34fb';
+
+    function logBle(msg) {
+      const el = document.getElementById('setBleLog');
+      el.textContent += `\n[${new Date().toLocaleTimeString('pl-PL')}] ${msg}`;
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function updateBleUi() {
+      const dot = document.getElementById('navGanDot'), st = document.getElementById('setBleStatus'), dis = document.getElementById('btnSetBleDisconnect');
+      if (gan.connected) {
+        dot.classList.remove('hidden'); dot.className = 'ind-sq on';
+        st.className = 'notice ok'; st.textContent = `GAN BLE połączony: ${gan.device ? gan.device.name : 'GAN'} (0xFFF5 aktywny).`;
+        dis.disabled = false;
+      } else {
+        dot.classList.add('hidden');
+        st.className = 'notice'; st.textContent = 'GAN BLE: brak połączenia. Wymagany Chrome lub Edge przez HTTPS (np. GitHub Pages) albo localhost.';
+        dis.disabled = true;
+      }
+      updateStationModeBadge();
+    }
+
+    async function connectGanBle() {
+      if (!navigator.bluetooth) {
+        logBle('Brak wsparcia Web Bluetooth (użyj Chrome/Edge przez HTTPS lub localhost).');
+        const st = document.getElementById('setBleStatus');
+        st.className = 'notice err'; st.textContent = 'Brak wsparcia Web Bluetooth w tej przeglądarce lub adresie.';
+        return;
+      }
+      try {
+        logBle('Skanowanie GAN (0xFFF0)...');
+        const device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'GAN' }, { services: [GAN_SVC_UUID] }], optionalServices: [GAN_SVC_UUID] });
+        gan.device = device;
+        device.addEventListener('gattserverdisconnected', () => {
+          gan.connected = false; gan.char = null; gan.lastState = -1;
+          logBle('Timer GAN rozłączony.'); updateBleUi();
+          if (rt.phase === 'idle') renderChronoIdle();
+        });
+        const server = await device.gatt.connect();
+        gan.server = server;
+        const char = await (await server.getPrimaryService(GAN_SVC_UUID)).getCharacteristic(GAN_CHAR_UUID);
+        gan.char = char;
+        await char.startNotifications();
+        char.addEventListener('characteristicvaluechanged', onGanPacket);
+        gan.connected = true; state.inputMode = 'gan';
+        savePrefs(); saveActiveSession();
+        logBle(`Połączono z ${device.name || 'GAN'}.`);
+        updateBleUi(); syncSettingsModalUi();
+        if (rt.phase === 'idle') renderChronoIdle();
+      } catch (err) {
+        logBle(`Błąd BLE: ${err.message}`);
+        const st = document.getElementById('setBleStatus');
+        st.className = 'notice err'; st.textContent = `Błąd BLE: ${err.message}`;
+      }
+    }
+
+    function disconnectGanBle() {
+      try { if (gan.device && gan.device.gatt.connected) gan.device.gatt.disconnect(); } catch (_) {}
+      gan.connected = false; gan.char = null; gan.lastState = -1;
+      updateBleUi(); logBle('Rozłączono.');
+    }
+
+    function onGanPacket(ev) {
+      const dv = ev.target.value;
+      if (!dv || dv.byteLength < 4 || dv.getUint8(0) !== 0xFE) return;
+      const st = dv.getUint8(3);
+      if (st !== gan.lastState) logBle(`Stan GAN=${st}`);
+      gan.lastState = st;
+
+      if (document.getElementById('viewStation').classList.contains('hidden')) return;
+      const round = getCurrentRound();
+      if (!round || !canPlayerAttempt(round) || state.inputMode !== 'gan') return;
+
+      if (st === 5) setBedVisual('st-hold', 'c-hold', 'GAN: DŁONIE NA SENSORACH');
+      else if (st === 0) setBedVisual('st-ready', 'c-ready', 'GAN: GOTOWY DO STARTU');
+      else if (st === 1 || st === 4) {
+        if (rt.phase === 'inspection') setBedVisual('', '', 'INSPEKCJA W TOKU / POŁÓŻ DŁONIE NA GAN');
+        else if (rt.phase !== 'running') renderChronoIdle();
+      } else if (st === 2) {
+        let pen = 0;
+        if (rt.phase === 'inspection') {
+          pen = finalizeInspection();
+          if (pen === -1) { recordAttempt({ result: -1, rawCs: 0, plus2: false, dnf: true, dns: false, note: 'INSP DNF' }); return; }
+        }
+        rt.inspPenalty = pen; startSolveVisual();
+      } else if (st === 3) {
+        if (rt.phase === 'running' || rt.solveStart > 0) stopSolveVisual();
+        if (dv.byteLength >= 8) {
+          const cs = Math.max(1, Math.round((dv.getUint8(4) * 60000 + dv.getUint8(5) * 1000 + dv.getUint16(6, true)) / 10));
+          logBle(`Czas GAN: ${fmtCs(cs)}`);
+          commitTimedSolve(cs, rt.inspPenalty);
+          rt.inspPenalty = 0;
+        }
+      }
+    }
+
+    /* --- CHRONOMETR, INSPEKCJA 0->15->17, UKRYWANIE CZASU --- */
+    function getCurrentRound() { return state.rounds[state.currentRoundIndex] || null; }
+    function canPlayerAttempt(round) { return !!round && round.status !== 'completed' && round.status !== 'skipped' && round.playerAttempts.length < (FORMATS[round.format] || FORMATS['a']).count; }
+    function useInspectionForRound(round) { return state.inspectionEnabled && (WCA_EVENTS[round.eventId] || WCA_EVENTS['333']).insp; }
+
+    function setBedVisual(bedCls, dispCls, cap) {
+      document.getElementById('chronoBed').className = 'chrono-bed' + (bedCls ? ' ' + bedCls : '');
+      document.getElementById('chronoDisplay').className = 'chrono-readout' + (dispCls ? ' ' + dispCls : '');
+      if (cap !== undefined) document.getElementById('chronoSub').textContent = cap;
+    }
+
+    function startInspection() {
+      if (rt.phase !== 'idle') return;
+      rt.phase = 'inspection'; rt.inspStart = performance.now();
+      rt.spoken8 = false; rt.spoken12 = false; rt.inspPenalty = 0;
+      document.getElementById('inspGauge').classList.remove('hidden');
+      const fill = document.getElementById('inspFill'), disp = document.getElementById('chronoDisplay');
+
+      function tick() {
+        if (rt.phase !== 'inspection' && rt.phase !== 'holding' && rt.phase !== 'ready') return;
+        const elapsed = (performance.now() - rt.inspStart) / 1000;
+        const secUp = Math.min(17, Math.floor(elapsed));
+        fill.style.width = `${Math.min(100, (elapsed / 17) * 100)}%`;
+
+        if (elapsed >= 8 && !rt.spoken8) { rt.spoken8 = true; speakPl('osiem'); }
+        if (elapsed >= 12 && !rt.spoken12) { rt.spoken12 = true; speakPl('dwanaście'); }
+        if (elapsed >= 17) {
+          clearTimeout(rt.holdTimer); stopInspectionLoop(); rt.phase = 'idle';
+          fill.className = 'insp-fill w-red'; disp.textContent = '17 (DNF)';
+          recordAttempt({ result: -1, rawCs: 0, plus2: false, dnf: true, dns: false, note: 'INSP >= 17 s' });
+          return;
+        }
+        if (elapsed >= 15) { fill.className = 'insp-fill w-red'; disp.innerHTML = `${secUp}<span class="pen-suffix">+2</span>`; }
+        else { disp.textContent = String(secUp); fill.className = elapsed >= 12 ? 'insp-fill w-red' : (elapsed >= 8 ? 'insp-fill w-ochre' : 'insp-fill'); }
+
+        if (rt.phase === 'inspection') {
+          if (elapsed >= 15) setBedVisual('st-danger', 'c-danger', 'INSPEKCJA 15–17 S (+2) / WYSTARTUJ PRZED 17 S');
+          else if (elapsed >= 12) setBedVisual('st-danger', 'c-danger', 'INSPEKCJA / PO 12 SEKUNDACH');
+          else if (elapsed >= 8) setBedVisual('st-warn', 'c-hold', 'INSPEKCJA / PO 8 SEKUNDACH');
+          else setBedVisual('', '', state.inputMode === 'gan' ? 'INSPEKCJA / POŁÓŻ DŁONIE NA GAN' : 'INSPEKCJA / PRZYTRZYMAJ SPACJĘ');
+        }
+        rt.inspRaf = requestAnimationFrame(tick);
+      }
+      rt.inspRaf = requestAnimationFrame(tick);
+    }
+
+    function stopInspectionLoop() {
+      if (rt.inspRaf) cancelAnimationFrame(rt.inspRaf);
+      rt.inspRaf = null;
+      document.getElementById('inspGauge').classList.add('hidden');
+      document.getElementById('inspFill').style.width = '0%';
+    }
+
+    function finalizeInspection() {
+      const elapsed = (performance.now() - rt.inspStart) / 1000;
+      stopInspectionLoop();
+      return elapsed >= 17 ? -1 : (elapsed >= 15 ? 200 : 0);
+    }
+
+    function startSolveVisual() {
+      stopInspectionLoop();
+      rt.phase = 'running'; rt.solveStart = performance.now();
+      const round = getCurrentRound();
+      const limCs = round && round.timeLimit ? round.timeLimit.centiseconds : null;
+      const isCum = round && getCumulativeGroupIds(round);
+      const cumUsed = isCum ? getPlayerCumulativeUsed(round) : 0;
+
+      function frame() {
+        if (rt.phase !== 'running') return;
+        const cs = Math.floor((performance.now() - rt.solveStart) / 10);
+        const effCs = cs + (rt.inspPenalty === 200 ? 200 : 0);
+        const exceeded = limCs && (isCum ? (cumUsed + effCs >= limCs) : (effCs >= limCs));
+        const disp = document.getElementById('chronoDisplay');
+        if (state.hideTimeDuringSolve) {
+          disp.textContent = '--.--';
+          setBedVisual(exceeded ? 'st-danger' : '', exceeded ? 'c-danger' : 'c-muted', exceeded ? 'PRZEKROCZONO LIMIT DNF' : (state.inputMode === 'gan' ? 'POMIAR GAN (CZAS UKRYTY)' : 'POMIAR W TOKU (CZAS UKRYTY)'));
+        } else {
+          disp.textContent = fmtCs(Math.max(1, cs));
+          setBedVisual(exceeded ? 'st-danger' : '', exceeded ? 'c-danger' : '', exceeded ? 'PRZEKROCZONO LIMIT DNF' : (state.inputMode === 'gan' ? 'POMIAR GAN W TOKU' : 'POMIAR W TOKU / ZATRZYMAJ KLAWISZEM'));
+        }
+        rt.solveRaf = requestAnimationFrame(frame);
+      }
+      rt.solveRaf = requestAnimationFrame(frame);
+    }
+
+    function stopSolveVisual() {
+      if (rt.solveRaf) cancelAnimationFrame(rt.solveRaf);
+      rt.solveRaf = null;
+      const ms = performance.now() - rt.solveStart;
+      rt.phase = 'idle'; rt.lastStopAt = performance.now();
+      return Math.max(1, Math.round(ms / 10));
+    }
+
+    function commitTimedSolve(rawCs, inspPen = 0) {
+      const round = getCurrentRound();
+      if (!round) return;
+      const isCum = getCumulativeGroupIds(round);
+      const limCs = round.timeLimit ? round.timeLimit.centiseconds : null;
+      const cumUsed = isCum ? getPlayerCumulativeUsed(round) : 0;
+      const effCs = rawCs + (inspPen === 200 ? 200 : 0);
+      let dnf = false, note = '';
+      if (inspPen === -1) { dnf = true; note = 'INSP DNF'; }
+      else if (limCs) {
+        if (isCum && cumUsed + effCs >= limCs) { dnf = true; note = 'LIMIT SKUM.'; }
+        else if (!isCum && effCs >= limCs) { dnf = true; note = 'LIMIT DNF'; }
+      }
+      recordAttempt({ result: dnf ? -1 : rawCs, rawCs, plus2: !dnf && inspPen === 200, dnf, dns: false, note });
+    }
+
+    function beginHold() {
+      const round = getCurrentRound();
+      if (!round || !canPlayerAttempt(round)) return;
+      rt.holdFromInsp = rt.phase === 'inspection';
+      rt.phase = 'holding';
+      setBedVisual('st-hold', 'c-hold', 'PRZYTRZYMAJ (0.30 S)...');
+      clearTimeout(rt.holdTimer);
+      rt.holdTimer = setTimeout(() => {
+        if (rt.phase === 'holding') { rt.phase = 'ready'; setBedVisual('st-ready', 'c-ready', 'GOTOWY / PUŚĆ SPACJĘ'); }
+      }, 300);
+    }
+
+    function releaseHold() {
+      clearTimeout(rt.holdTimer);
+      if (rt.phase === 'ready') {
+        let pen = 0;
+        if (rt.holdFromInsp) {
+          pen = finalizeInspection();
+          if (pen === -1) { rt.phase = 'idle'; recordAttempt({ result: -1, rawCs: 0, plus2: false, dnf: true, dns: false, note: 'INSP DNF' }); return; }
+        }
+        rt.inspPenalty = pen; startSolveVisual();
+      } else if (rt.phase === 'holding') {
+        if (rt.holdFromInsp) rt.phase = 'inspection';
+        else { rt.phase = 'idle'; renderChronoIdle(); }
+      }
+    }
+
+    function submitManualSolve(forceDnf = false) {
+      const round = getCurrentRound();
+      if (!round || !canPlayerAttempt(round)) return;
+      const ev = WCA_EVENTS[round.eventId] || WCA_EVENTS['333'];
+      if (forceDnf) {
+        recordAttempt({ result: -1, rawCs: 0, plus2: false, dnf: true, dns: false, note: '' });
+        document.getElementById('inpManual').value = '';
+        return;
+      }
+      if (ev.kind === 'mbld') {
+        const s = parseInt(document.getElementById('inpMbldSolved').value, 10);
+        const a = parseInt(document.getElementById('inpMbldAttempted').value, 10);
+        const p = document.getElementById('inpMbldTime').value.trim().split(':');
+        const sec = p.length === 2 ? (parseInt(p[0], 10) * 60 + parseInt(p[1], 10)) : parseInt(p[0], 10);
+        if (isNaN(s) || isNaN(a) || isNaN(sec) || a < 2 || s > a || sec <= 0) return;
+        const code = encodeMbld(s, a, sec);
+        recordAttempt({ result: code, rawCs: sec * 100, plus2: false, dnf: code === -1, dns: false, note: '' });
+        return;
+      }
+      const raw = document.getElementById('inpManual').value.trim().toUpperCase();
+      if (!raw) return;
+      if (raw === 'DNF') { document.getElementById('inpManual').value = ''; recordAttempt({ result: -1, rawCs: 0, plus2: false, dnf: true, dns: false, note: '' }); return; }
+      if (ev.kind === 'fmc') {
+        const n = parseInt(raw, 10);
+        if (isNaN(n) || n < 1 || n > 80) return;
+        document.getElementById('inpManual').value = '';
+        recordAttempt({ result: n, rawCs: 0, plus2: false, dnf: false, dns: false, note: '' });
+        return;
+      }
+      const plus2 = raw.endsWith('+');
+      const body = plus2 ? raw.slice(0, -1).trim() : raw;
+      let sec = 0;
+      if (body.includes(':')) {
+        const p = body.split(':'); if (p.length !== 2) return;
+        const m = parseInt(p[0], 10), s = parseFloat(p[1].replace(',', '.'));
+        if (isNaN(m) || isNaN(s) || m < 0 || s < 0 || s >= 60) return;
+        sec = m * 60 + s;
+      } else {
+        sec = parseFloat(body.replace(',', '.'));
+        if (isNaN(sec) || sec <= 0) return;
+      }
+      document.getElementById('inpManual').value = '';
+      commitTimedSolve(Math.max(1, Math.round(sec * 100)), plus2 ? 200 : 0);
+    }
+
+    /* --- LOGIKA RUNDY, TABELA NA ŻYWO Z PRÓBAMI, BPA/WPA --- */
+    function recordAttempt(attObj) {
+      const round = getCurrentRound();
+      if (!round || !canPlayerAttempt(round)) return;
+      round.playerAttempts.push(attObj);
+      evaluateRoundState(round);
+      saveActiveSession();
+      renderStation();
+      if (canPlayerAttempt(round)) loadNextScramble();
+    }
+
+    function evaluateRoundState(round) {
+      const totalAtt = (FORMATS[round.format] || FORMATS['a']).count;
+      while (round.playerAttempts.length > 0 && round.playerAttempts[round.playerAttempts.length - 1].autoDns) round.playerAttempts.pop();
+
+      let failedCut = false;
+      if (round.cutoff && round.playerAttempts.length >= round.cutoff.numberOfAttempts) {
+        let ok = false;
+        for (let i = 0; i < round.cutoff.numberOfAttempts; i++) {
+          const v = effVal(round.playerAttempts[i]);
+          if (v > 0 && v < round.cutoff.attemptResult) { ok = true; break; }
+        }
+        if (!ok) failedCut = true;
+      }
+      const cumIds = getCumulativeGroupIds(round);
+      const cumDone = !!(cumIds && round.timeLimit && round.timeLimit.centiseconds && getPlayerCumulativeUsed(round) >= round.timeLimit.centiseconds);
+
+      if (failedCut || cumDone) {
+        const note = failedCut ? 'CUTOFF' : 'LIMIT';
+        while (round.playerAttempts.length < totalAtt) round.playerAttempts.push({ result: -2, rawCs: 0, plus2: false, dnf: false, dns: true, autoDns: true, note });
+      }
+
+      if (round.playerAttempts.length >= totalAtt) finalizeRound(round);
+      else {
+        round.status = 'active'; round.playerAdvanced = null; round.playerRank = null;
+        for (const r of state.rounds) if (r.eventId === round.eventId && r.roundNumber > round.roundNumber && r.status === 'skipped') r.status = 'pending';
+      }
+    }
+
+    function getVisibleOpponentAttempts(opp, completedReal, totalAtt, round, revealAll) {
+      if (revealAll || round.status === 'completed') {
+        const full = opp.attempts.slice(0, totalAtt);
+        while (full.length < totalAtt) full.push(0);
+        return full;
+      }
+      const offset = typeof opp.startOffset === 'number' ? opp.startOffset : totalAtt;
+      const visCount = Math.max(0, Math.min(totalAtt, completedReal + offset));
+      if (visCount === 0) return [];
+      if (round.cutoff && visCount >= round.cutoff.numberOfAttempts && !opp.passedCutoff) {
+        const full = opp.attempts.slice(0, totalAtt);
+        while (full.length < totalAtt) full.push(-2);
+        return full;
+      }
+      const sliced = opp.attempts.slice(0, visCount);
+      while (sliced.length < totalAtt) sliced.push(0);
+      return sliced;
+    }
+
+    function buildRankedRows(round, revealAll = false) {
+      const totalAtt = (FORMATS[round.format] || FORMATS['a']).count;
+      const pPadded = round.playerAttempts.map(effVal).slice(0, totalAtt);
+      while (pPadded.length < totalAtt) pPadded.push(0);
+      const pStats = calcStats(pPadded, round.format, round.eventId);
+      const completedReal = round.playerAttempts.filter(a => !a.autoDns).length;
+      const rows = [];
+
+      if (revealAll || state.liveTable || round.status === 'completed') {
+        ensureRoundSimulated(round);
+        for (const opp of round.simResults) {
+          const vis = getVisibleOpponentAttempts(opp, completedReal, totalAtt, round, revealAll);
+          if (!vis.length) continue;
+          const st = calcStats(vis, round.format, round.eventId);
+          rows.push({ isPlayer: false, id: opp.id, name: opp.name, attempts: vis, best: st.best, average: st.average, rawObj: opp });
+        }
+      }
+      if (round.playerAttempts.length > 0 || round.status === 'completed') {
+        rows.push({ isPlayer: true, id: 'PLAYER', name: state.playerName, attempts: pPadded, best: pStats.best, average: pStats.average });
+      }
+      rows.sort((a, b) => compareRows(a, b, round.format));
+      return rows;
+    }
+
+    function finalizeRound(round) {
+      ensureRoundSimulated(round);
+      round.status = 'completed';
+      const rows = buildRankedRows(round, true);
+      const advCount = calcAdvCount(round, rows.filter(r => r.best > 0).length, rows.length);
+      const pIdx = rows.findIndex(r => r.isPlayer);
+      round.playerRank = pIdx + 1;
+
+      if (round.isFinal) {
+        round.playerAdvanced = round.playerRank <= 3 && rows[pIdx].best > 0;
+      } else {
+        const pRow = rows[pIdx];
+        let qualifies = pRow && pRow.best > 0 && round.playerRank <= advCount;
+        if (qualifies && round.advancementCondition && round.advancementCondition.type === 'attemptResult') {
+          const m = (round.format === 'a' || round.format === 'm') ? pRow.average : pRow.best;
+          qualifies = m > 0 && m < round.advancementCondition.level;
+        }
+        round.playerAdvanced = qualifies;
+        const nextRound = state.rounds.find(r => r.eventId === round.eventId && r.roundNumber === round.roundNumber + 1);
+        if (nextRound) {
+          const advAi = [];
+          for (let i = 0; i < rows.length && i < advCount; i++) {
+            const row = rows[i];
+            if (!row.isPlayer && row.best > 0 && row.rawObj) {
+              const o = row.rawObj;
+              advAi.push({ id: o.id, name: o.name, wcaId: o.wcaId, isDebutant: o.isDebutant, avgPr: o.avgPr, singlePr: o.singlePr, baseSkill: o.baseSkill });
+            }
+          }
+          nextRound.competitorPool = advAi;
+          nextRound.simResults = [];
+          if (!qualifies) for (const r of state.rounds) if (r.eventId === round.eventId && r.roundNumber > round.roundNumber) r.status = 'skipped';
+        }
+      }
+    }
+
+    function applyPenaltyToLast(mode) {
+      const round = getCurrentRound();
+      if (!round) return;
+      let idx = -1;
+      for (let i = round.playerAttempts.length - 1; i >= 0; i--) if (!round.playerAttempts[i].autoDns) { idx = i; break; }
+      if (idx < 0) return;
+      const att = round.playerAttempts[idx];
+      if (['LIMIT DNF', 'LIMIT SKUM.', 'INSP DNF', 'INSP >= 17 s'].includes(att.note) && mode !== 'dnf') return;
+      const limCs = round.timeLimit ? round.timeLimit.centiseconds : null;
+      const isCum = getCumulativeGroupIds(round);
+
+      if (mode === 'ok') {
+        if (att.rawCs <= 0 && WCA_EVENTS[round.eventId].kind === 'time') return;
+        att.plus2 = false; att.dnf = false; att.note = '';
+        if (att.rawCs > 0) att.result = att.rawCs;
+      } else if (mode === 'p2') {
+        if (WCA_EVENTS[round.eventId].kind !== 'time' || att.rawCs <= 0) return;
+        if (limCs && !isCum && att.rawCs + 200 >= limCs) { att.plus2 = false; att.dnf = true; att.result = -1; att.note = 'LIMIT DNF'; }
+        else { att.dnf = false; att.plus2 = true; att.result = att.rawCs; att.note = ''; }
+      } else if (mode === 'dnf') {
+        att.plus2 = false; att.dnf = true; att.result = -1;
+      }
+      evaluateRoundState(round); saveActiveSession(); renderStation();
+    }
+
+    function undoLastAttempt() {
+      const round = getCurrentRound();
+      if (!round || !round.playerAttempts.length) return;
+      while (round.playerAttempts.length > 0 && round.playerAttempts[round.playerAttempts.length - 1].autoDns) round.playerAttempts.pop();
+      if (round.playerAttempts.length > 0) round.playerAttempts.pop();
+      evaluateRoundState(round); saveActiveSession(); renderStation(); loadNextScramble();
+    }
+
+    function computeBpaWpaAndTarget(round, currentRows) {
+      if (!state.showBpaWpa || (WCA_EVENTS[round.eventId] || WCA_EVENTS['333']).kind === 'mbld') return null;
+      const f = FORMATS[round.format] || FORMATS['a'];
+      const vals = round.playerAttempts.map(effVal);
+      const isFmc = round.eventId === '333fm';
+      let targetAvg = null, targetLabel = '';
+
+      if (state.liveTable && currentRows.length > 0) {
+        const oppRows = currentRows.filter(r => !r.isPlayer && ((f.calc === 'ao5' || f.calc === 'mo3') ? r.average > 0 : r.best > 0));
+        const advSpot = round.isFinal ? 1 : calcAdvCount(round, round.simResults.filter(r => r.best > 0).length + 1, round.simResults.length + 1);
+        targetLabel = round.isFinal ? 'Do 1. miejsca' : `Do awansu (Top ${advSpot})`;
+        if (oppRows.length >= advSpot && advSpot >= 1) {
+          const ref = oppRows[advSpot - 1];
+          targetAvg = (f.calc === 'ao5' || f.calc === 'mo3') ? ref.average : ref.best;
+        }
+      }
+
+      if (f.calc === 'ao5' && vals.length === 4) {
+        const bpa = calcStats([...vals, 1], 'a', round.eventId).average;
+        const wpa = calcStats([...vals, -1], 'a', round.eventId).average;
+        let needed = null;
+        if (targetAvg && targetAvg > 0) {
+          if (vals.filter(v => v < 0).length >= 2) needed = 'BRAK SZANS';
+          else if (wpa > 0 && wpa < targetAvg) needed = 'PEWNY (NAWET DNF)';
+          else if (bpa < 0 || bpa >= targetAvg) needed = 'POZA ZASIĘGIEM';
+          else {
+            const s = vals.map(v => v < 0 ? Infinity : v).sort((a, b) => a - b);
+            const reqX = (isFmc ? Math.floor((targetAvg * 3) / 100) - 1 : targetAvg * 3 - 2) - s[1] - s[2];
+            needed = reqX <= 0 ? 'POZA ZASIĘGIEM' : `< ${fmtRes(reqX, round.eventId, false)}`;
+          }
+        }
+        return { bpa, wpa, needed, targetLabel };
+      }
+      if (f.calc === 'mo3' && vals.length === 2) {
+        const bpa = calcStats([...vals, 1], 'm', round.eventId).average;
+        let needed = null;
+        if (targetAvg && targetAvg > 0) {
+          if (vals.some(v => v < 0)) needed = 'BRAK SZANS';
+          else {
+            const reqX = (isFmc ? Math.floor((targetAvg * 3) / 100) - 1 : targetAvg * 3 - 2) - vals[0] - vals[1];
+            needed = reqX <= 0 ? 'POZA ZASIĘGIEM' : `< ${fmtRes(reqX, round.eventId, false)}`;
+          }
+        }
+        return { bpa, wpa: -1, needed, targetLabel };
+      }
+      return null;
+    }
+
+    /* --- UKŁAD I SZEROKOŚĆ TABELI --- */
+    function applyTableLayout() {
+      const round = getCurrentRound();
+      const ws = document.getElementById('workspace'), pane = document.getElementById('standingsPane'), res = document.getElementById('paneResizer');
+      const show = !round || state.liveTable || round.status === 'completed';
+      pane.classList.toggle('hidden', !show);
+      res.classList.toggle('hidden', !show);
+      if (!show) ws.style.gridTemplateColumns = '1fr';
+      else if (window.innerWidth > 1040) ws.style.gridTemplateColumns = `minmax(0, 1fr) 6px ${Math.max(26, Math.min(66, Number(state.tableWidthPct) || 48))}%`;
+      else ws.style.gridTemplateColumns = '';
+    }
+
+    function initResizer() {
+      const res = document.getElementById('paneResizer');
+      let drag = false;
+      res.addEventListener('mousedown', e => {
+        if (window.innerWidth <= 1040) return;
+        e.preventDefault(); drag = true; res.classList.add('dragging'); document.body.style.cursor = 'col-resize';
+      });
+      window.addEventListener('mousemove', e => {
+        if (!drag) return;
+        const rect = document.getElementById('workspace').getBoundingClientRect();
+        if (rect.width <= 0) return;
+        state.tableWidthPct = Math.max(26, Math.min(66, Math.round(((rect.right - e.clientX) / rect.width) * 100)));
+        document.getElementById('setTableWidth').value = String(state.tableWidthPct);
+        document.getElementById('setTableWidthVal').textContent = `${state.tableWidthPct}%`;
+        applyTableLayout();
+      });
+      window.addEventListener('mouseup', () => {
+        if (!drag) return;
+        drag = false; res.classList.remove('dragging'); document.body.style.cursor = '';
+        savePrefs(); saveActiveSession();
+      });
+      window.addEventListener('resize', applyTableLayout);
+    }
+
+    /* --- RENDEROWANIE UI --- */
+    function renderSetupEvents() {
+      const box = document.getElementById('eventsBox');
+      if (!loadedWcif) return;
+      box.innerHTML = (loadedWcif.events || []).filter(e => WCA_EVENTS[e.id]).map(e => `
+        <div class="ev-box ${selectedEvents.has(e.id) ? 'selected' : ''}" data-ev="${e.id}">
+          <span>${esc(WCA_EVENTS[e.id].short)}</span><span class="ev-mark"></span>
+        </div>
+      `).join('');
+      box.querySelectorAll('.ev-box').forEach(el => {
+        el.addEventListener('click', () => {
+          const id = el.getAttribute('data-ev');
+          if (selectedEvents.has(id)) selectedEvents.delete(id); else selectedEvents.add(id);
+          renderSetupEvents(); renderSetupSchedule();
+        });
+      });
+    }
+
+    function renderSetupSchedule() {
+      const tbody = document.getElementById('schedBody'), countEl = document.getElementById('schedCount'), btnStart = document.getElementById('btnStart');
+      if (!loadedWcif || !selectedEvents.size) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--ink-dim);padding:26px;">Wybierz przynajmniej jedną konkurencję.</td></tr>';
+        countEl.textContent = '0 RUND'; btnStart.disabled = true; return;
+      }
+      const preview = buildRounds(loadedWcif, selectedEvents);
+      countEl.textContent = `${preview.length} RUND`;
+      btnStart.disabled = !preview.length;
+      tbody.innerHTML = preview.map((r, i) => {
+        const fmt = (FORMATS[r.format] || FORMATS['a']).label;
+        const cut = r.cutoff ? `${r.cutoff.numberOfAttempts} / < ${fmtRes(r.cutoff.attemptResult, r.eventId)}` : 'Brak';
+        const lim = r.timeLimit && r.timeLimit.centiseconds ? `${fmtCs(r.timeLimit.centiseconds)}${getCumulativeGroupIds(r) ? ' (skum.)' : ''}` : 'Brak';
+        let adv = 'Finał';
+        if (r.advancementCondition) {
+          const a = r.advancementCondition;
+          adv = a.type === 'ranking' ? `Top ${a.level}` : (a.type === 'percent' ? `Top ${a.level}%` : `< ${fmtRes(a.level, r.eventId)}`);
+        }
+        return `<tr><td class="mono">${i + 1}</td><td><strong>${esc(WCA_EVENTS[r.eventId].name)}</strong> / ${r.isFinal ? 'Finał' : 'R' + r.roundNumber}</td><td class="mono">${fmt}</td><td class="mono">${cut}</td><td class="mono">${lim}</td><td class="mono">${adv}</td><td class="mono">${r.roundNumber === 1 ? r.initialCount : 'Awans'}</td></tr>`;
+      }).join('');
+    }
+
+    function renderRibbon() {
+      const box = document.getElementById('roundRibbon');
+      box.innerHTML = state.rounds.map((r, idx) => {
+        let cls = 'ribbon-tab';
+        if (idx === state.currentRoundIndex) cls += ' current';
+        else if (r.status === 'completed') cls += r.playerAdvanced ? ' done-pass' : ' done-fail';
+        else if (r.status === 'skipped') cls += ' skipped';
+        return `<div class="${cls}" data-ridx="${idx}">${esc(roundLabel(r))}${r.status === 'completed' ? ` #${r.playerRank}` : (r.status === 'skipped' ? ' X' : '')}</div>`;
+      }).join('');
+      box.querySelectorAll('.ribbon-tab').forEach(el => {
+        el.addEventListener('click', () => {
+          const idx = parseInt(el.getAttribute('data-ridx'), 10), t = state.rounds[idx];
+          if (!t || t.status === 'skipped' || rt.phase !== 'idle') return;
+          if (t.status === 'pending' && t.roundNumber > 1 && !t.competitorPool.length) return;
+          activateRound(idx);
+        });
+      });
+    }
+
+    function renderRoundMeta(round) {
+      const ev = WCA_EVENTS[round.eventId], f = FORMATS[round.format] || FORMATS['a'];
+      const cut = round.cutoff ? `< ${fmtRes(round.cutoff.attemptResult, round.eventId)} (w ${round.cutoff.numberOfAttempts})` : 'Brak';
+      let lim = 'Brak';
+      if (round.timeLimit && round.timeLimit.centiseconds) {
+        lim = getCumulativeGroupIds(round)
+          ? `${fmtCs(Math.max(0, round.timeLimit.centiseconds - getPlayerCumulativeUsed(round)))} / ${fmtCs(round.timeLimit.centiseconds)} (skum.)`
+          : `${fmtCs(round.timeLimit.centiseconds)} (poj.)`;
+      }
+      let adv = 'Finał (Top 3)';
+      if (round.advancementCondition) {
+        const a = round.advancementCondition;
+        adv = a.type === 'ranking' ? `Top ${a.level}` : (a.type === 'percent' ? `Top ${a.level}%` : `< ${fmtRes(a.level, round.eventId)}`);
+      }
+      document.getElementById('roundMeta').innerHTML = `
+        <div class="meta-item"><span class="cap">Konkurencja</span><span class="meta-value">${esc(ev.name)} / ${round.isFinal ? 'Finał' : 'R' + round.roundNumber}</span></div>
+        <div class="meta-item"><span class="cap">Format</span><span class="meta-value">${f.label}</span></div>
+        <div class="meta-item"><span class="cap">Cutoff</span><span class="meta-value">${cut}</span></div>
+        <div class="meta-item"><span class="cap">Limit DNF</span><span class="meta-value">${lim}</span></div>
+        <div class="meta-item"><span class="cap">Awans</span><span class="meta-value">${adv}</span></div>
+      `;
+    }
+
+    function updateStationModeBadge() {
+      const btn = document.getElementById('stationModeBadge');
+      if (!btn) return;
+      const m = state.inputMode === 'gan' ? (gan.connected ? 'GAN BLE: OK' : 'GAN BLE: BRAK') : (state.inputMode === 'manual' ? 'RĘCZNIE' : 'SPACJA');
+      const fl = [];
+      if (state.inspectionEnabled) fl.push('INSP');
+      if (state.hideTimeDuringSolve) fl.push('UKRYTY CZAS');
+      if (!state.liveTable) fl.push('TABELA UKRYTA');
+      const led = state.inputMode === 'gan' ? `<span class="ind-sq ${gan.connected ? 'on' : 'err'}"></span>` : '';
+      btn.innerHTML = `${led}${esc(m)}${fl.length ? ' / ' + esc(fl.join(' / ')) : ''}`;
+    }
+
+    function renderChronoIdle() {
+      const round = getCurrentRound();
+      const ev = round ? (WCA_EVENTS[round.eventId] || WCA_EVENTS['333']) : WCA_EVENTS['333'];
+      const isManual = state.inputMode === 'manual' || ev.kind === 'fmc' || ev.kind === 'mbld';
+      document.getElementById('chronoWrap').classList.toggle('hidden', isManual);
+      document.getElementById('manualWrap').classList.toggle('hidden', !isManual);
+
+      if (isManual) {
+        const isMbld = ev.kind === 'mbld';
+        document.getElementById('inpManual').classList.toggle('hidden', isMbld);
+        document.getElementById('mbldManualBox').classList.toggle('hidden', !isMbld);
+        document.getElementById('manualHint').textContent = isMbld ? 'WYNIK MBLD (UŁOŻONE / PRÓBOWANE / CZAS)' : (ev.kind === 'fmc' ? 'LICZBA RUCHÓW FMC (NP. 29) LUB DNF' : 'CZAS (NP. 10.84, 1:12.40, 10.84+, DNF)');
+        setBedVisual('', '', '');
+        return;
+      }
+
+      const disp = document.getElementById('chronoDisplay');
+      const last = round && round.playerAttempts.length ? round.playerAttempts[round.playerAttempts.length - 1] : null;
+      if (round && !canPlayerAttempt(round)) {
+        const st = calcStats(round.playerAttempts, round.format, round.eventId);
+        const isAvg = round.format === 'a' || round.format === 'm';
+        disp.textContent = fmtRes(isAvg ? st.average : st.best, round.eventId, isAvg) || 'KONIEC';
+        setBedVisual('', '', 'RUNDA ZAKOŃCZONA');
+        return;
+      }
+      disp.textContent = last ? (fmtRes(effVal(last), round.eventId, false) + (last.plus2 ? '+' : '')) : '0.00';
+      const insp = round && useInspectionForRound(round);
+      const cap = state.inputMode === 'gan'
+        ? (gan.connected ? (insp ? 'SPACJA: INSPEKCJA 0–15 S / LUB DŁONIE NA GAN' : 'POŁÓŻ DŁONIE NA TIMERZE GAN') : 'TRYB GAN BLE / OTWÓRZ USTAWIENIA ABY POŁĄCZYĆ')
+        : (insp ? 'SPACJA: START INSPEKCJI (0–15 S)' : 'PRZYTRZYMAJ SPACJĘ (0.30 S)');
+      setBedVisual('', '', cap);
+    }
+
+    function renderScorecardAndStandings(round) {
+      const f = FORMATS[round.format] || FORMATS['a'];
+      const totalAtt = f.count;
+      const bar = document.getElementById('attemptsBar');
+      bar.className = 'attempts-bar' + (totalAtt !== 5 ? ` c-${totalAtt}` : '');
+
+      const cells = [];
+      for (let i = 0; i < totalAtt; i++) {
+        const att = round.playerAttempts[i];
+        const isCut = round.cutoff && (i + 1 === round.cutoff.numberOfAttempts);
+        const isNow = i === round.playerAttempts.length && canPlayerAttempt(round);
+        let txt = '-', cls = 'att-num';
+        if (att) {
+          if (att.dns) { txt = 'DNS'; cls += ' v-dns'; }
+          else if (att.dnf) { txt = 'DNF'; cls += ' v-dnf'; }
+          else { txt = fmtRes(effVal(att), round.eventId, false) + (att.plus2 ? '+' : ''); if (att.plus2) cls += ' v-p2'; }
+        }
+        cells.push(`<div class="att-cell ${isCut ? 'cut-edge' : ''} ${isNow ? 'att-now' : ''}"><div class="att-head"><span>0${i + 1}</span><span>${isCut ? 'CUTOFF' : (att && att.note ? esc(att.note) : '')}</span></div><div class="${cls}">${txt}</div></div>`);
+      }
+      bar.innerHTML = cells.join('');
+
+      const rows = buildRankedRows(round, false);
+      const showTable = state.liveTable || round.status === 'completed';
+      applyTableLayout();
+
+      const totalPool = (round.simResults.length || round.competitorPool.length) + 1;
+      const advSpot = round.isFinal ? 3 : calcAdvCount(round, Math.max(rows.filter(r => r.best > 0).length, 1), totalPool);
+      const useAvg = round.format === 'a' || round.format === 'm';
+
+      if (showTable) {
+        document.getElementById('standingsTitle').textContent = round.status === 'completed' ? 'TABELA KOŃCOWA RUNDY' : 'TABELA RUNDY / NA ŻYWO';
+        document.getElementById('standingsCount').textContent = `${rows.length} / ${totalPool} WYNIKÓW`;
+        document.getElementById('standingsAdv').textContent = round.isFinal ? 'FINAŁ / PODIUM TOP 3' : `AWANS: TOP ${advSpot}`;
+
+        const attHeaders = Array.from({ length: totalAtt }, (_, k) => `<th class="num">${k + 1}</th>`).join('');
+        document.getElementById('rankHead').innerHTML = `<tr><th>#</th><th>Zawodnik</th>${attHeaders}${useAvg ? `<th class="num">${f.label}</th>` : ''}<th class="num">Best</th></tr>`;
+
+        document.getElementById('rankBody').innerHTML = rows.map((r, i) => {
+          const rank = i + 1;
+          const inZone = r.best > 0 && rank <= advSpot;
+          const cutRow = rank === advSpot && i < rows.length - 1;
+          const trCls = `${r.isPlayer ? 'row-player' : ''} ${cutRow ? 'row-cut-line' : ''}`.trim();
+          const solTds = r.attempts.map(v => {
+            if (v === 0) return '<td class="num sol-dim">·</td>';
+            if (v === -1) return '<td class="num sol-dnf">DNF</td>';
+            if (v === -2) return '<td class="num sol-dim">DNS</td>';
+            return `<td class="num sol-cell">${esc(fmtRes(v, round.eventId, false))}</td>`;
+          }).join('');
+          return `
+            <tr class="${trCls}">
+              <td class="mono ${inZone ? 'pos-in' : 'pos-out'}">${rank}</td>
+              <td class="name-cell" title="${esc(r.name)}">${esc(r.name)}</td>
+              ${solTds}
+              ${useAvg ? `<td class="num"><strong>${fmtRes(r.average, round.eventId, true) || '-'}</strong></td>` : ''}
+              <td class="num">${fmtRes(r.best, round.eventId, false) || '-'}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      const pStats = calcStats(round.playerAttempts, round.format, round.eventId);
+      const bpaData = computeBpaWpaAndTarget(round, rows);
+      const pIdx = rows.findIndex(r => r.isPlayer);
+      const metrics = [{ k: 'Miejsce', v: (showTable && pIdx >= 0) ? `#${pIdx + 1}` : '-' }, { k: 'Best', v: fmtRes(pStats.best, round.eventId, false) || '-' }];
+      if (useAvg) metrics.push({ k: f.label, v: fmtRes(pStats.average, round.eventId, true) || '-' });
+      if (bpaData) {
+        metrics.push({ k: 'BPA', v: fmtRes(bpaData.bpa, round.eventId, true) || '-' }, { k: 'WPA', v: fmtRes(bpaData.wpa, round.eventId, true) || '-' });
+        if (bpaData.needed) metrics.push({ k: bpaData.targetLabel, v: bpaData.needed });
+      }
+      document.getElementById('metricsStrip').innerHTML = metrics.map(m => `<div class="metric-cell"><div class="cap">${esc(m.k)}</div><div class="metric-val">${esc(m.v)}</div></div>`).join('');
+
+      const vBox = document.getElementById('verdictBox');
+      if (round.status === 'completed') {
+        vBox.classList.remove('hidden');
+        vBox.className = 'verdict ' + (round.playerAdvanced ? 'pass' : 'fail');
+        const nextIdx = findNextPlayableRoundIndex(state.currentRoundIndex + 1);
+        document.getElementById('verdictSub').textContent = round.isFinal ? 'FINAŁ ZAKOŃCZONY' : (round.playerAdvanced ? 'AWANS DO NASTĘPNEJ RUNDY' : 'BRAK AWANSU');
+        document.getElementById('verdictText').textContent = round.isFinal
+          ? `Miejsce: #${round.playerRank} / ${rows.length}${round.playerRank <= 3 ? ' (PODIUM)' : ''}`
+          : `Miejsce #${round.playerRank} / ${rows.length} (próg: Top ${advSpot})`;
+        document.getElementById('btnNextRound').textContent = nextIdx >= 0 ? `Przejdź: ${roundLabel(state.rounds[nextIdx])}` : 'Protokół końcowy zawodów';
+      } else vBox.classList.add('hidden');
+    }
+
+    function renderStation() {
+      const round = getCurrentRound();
+      if (!round) return;
+      document.getElementById('topCompName').textContent = state.compName || state.compId;
+      document.getElementById('navStation').disabled = false;
+      document.getElementById('mbldCountWrap').classList.toggle('hidden', round.eventId !== '333mbf');
+      const attNum = Math.min(round.playerAttempts.length + 1, (FORMATS[round.format] || FORMATS['a']).count);
+      document.getElementById('scrambleLabel').textContent = `ALGORYTM MIESZAJĄCY / ${roundLabel(round).toUpperCase()} / PRÓBA ${attNum}`;
+      updateStationModeBadge(); renderRibbon(); renderRoundMeta(round); renderScorecardAndStandings(round);
+      if (rt.phase === 'idle') renderChronoIdle();
+    }
+
+    async function loadNextScramble() {
+      const round = getCurrentRound();
+      if (!round) return;
+      const el = document.getElementById('scrambleAlg');
+      el.textContent = 'Generowanie algorytmu WCA...';
+      const alg = await fetchScramble(round.eventId, Math.max(2, parseInt(document.getElementById('inpMbldCount').value, 10) || 3));
+      rt.scramble = alg; el.textContent = alg;
+      el.classList.toggle('dense', ['555','666','777','minx','333mbf','444bf','555bf','444','fto'].includes(round.eventId));
+    }
+
+    function findNextPlayableRoundIndex(fromIdx) {
+      for (let i = fromIdx; i < state.rounds.length; i++) {
+        const r = state.rounds[i];
+        if (r.status === 'skipped' || (r.roundNumber > 1 && !r.competitorPool.length && r.status === 'pending')) continue;
+        return i;
+      }
+      return -1;
+    }
+
+    function activateRound(idx) {
+      state.currentRoundIndex = idx;
+      const round = state.rounds[idx];
+      if (!round) return;
+      if (round.status === 'pending') round.status = 'active';
+      if (state.liveTable && !round.simResults.length) ensureRoundSimulated(round);
+      saveActiveSession(); renderStation();
+      if (canPlayerAttempt(round)) loadNextScramble();
+    }
+
+    function startCompetition() {
+      if (!loadedWcif || !selectedEvents.size) return;
+      const rounds = buildRounds(loadedWcif, selectedEvents);
+      if (!rounds.length) return;
+      state.compId = loadedWcif.id; state.compName = loadedWcif.name;
+      state.playerName = document.getElementById('inpPlayerName').value.trim() || 'TY (ZAWODNIK)';
+      state.trainingScale = parseFloat(document.getElementById('inpTrainingScale').value) || 1.75;
+      state.liveTable = document.getElementById('chkLive').checked;
+      state.inspectionEnabled = document.getElementById('chkInsp').checked;
+      state.hideTimeDuringSolve = document.getElementById('chkHideSolve').checked;
+      state.showBpaWpa = document.getElementById('chkBpa').checked;
+      state.rounds = rounds; state.currentRoundIndex = 0;
+      state.startedAt = new Date().toISOString(); state.finished = false;
+      savePrefs(); syncSettingsModalUi(); switchView('station'); activateRound(0);
+    }
+
+    function showFinalSummary() {
+      state.finished = true; saveActiveSession(); archiveCompetitionToHistory();
+      const rowsHtml = state.rounds.map(r => {
+        const st = calcStats(r.playerAttempts, r.format, r.eventId);
+        const useAvg = r.format === 'a' || r.format === 'm';
+        const txt = r.status === 'skipped' ? 'Odpadł wcześniej' : (r.status === 'completed'
+          ? (r.isFinal ? (r.playerRank <= 3 ? `PODIUM (#${r.playerRank})` : `Finał (#${r.playerRank})`) : (r.playerAdvanced ? `Awans (#${r.playerRank})` : `Odpadł (#${r.playerRank})`)) : 'Nierozegrana');
+        return `<tr><td><strong>${esc(roundLabel(r))}</strong></td><td class="mono">${useAvg ? (fmtRes(st.average, r.eventId, true) || '-') : '-'}</td><td class="mono">${fmtRes(st.best, r.eventId, false) || '-'}</td><td class="mono">${txt}</td></tr>`;
+      }).join('');
+      document.getElementById('summaryContent').innerHTML = `
+        <div class="notice ok">Zawody: ${esc(state.compName)} | Poziom: ${esc(DIFFS[state.difficulty].name)} | Zawodnik: ${esc(state.playerName)}</div>
+        <div class="table-frame" style="max-height:420px;"><table><thead><tr><th>Runda</th><th>Średnia</th><th>Best</th><th>Wynik</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;"><button id="btnSummaryExport">Eksportuj JSON</button><button id="btnSummaryNew" class="primary">Nowe zawody</button></div>
+      `;
+      document.getElementById('btnSummaryExport').addEventListener('click', exportSessionJson);
+      document.getElementById('btnSummaryNew').addEventListener('click', () => { closeModal('modalSummary'); switchView('setup'); });
+      openModal('modalSummary');
+    }
+
+    /* --- PREFERENCJE, ZAPIS, HISTORIA --- */
+    function savePrefs() {
+      try {
+        localStorage.setItem(KEY_PREFS, JSON.stringify({
+          theme: document.documentElement.getAttribute('data-theme') || 'light',
+          inputMode: state.inputMode, liveTable: state.liveTable, inspectionEnabled: state.inspectionEnabled,
+          hideTimeDuringSolve: state.hideTimeDuringSolve, showBpaWpa: state.showBpaWpa, tableWidthPct: state.tableWidthPct
+        }));
+      } catch (_) {}
+    }
+
+    function loadPrefs() {
+      try {
+        const p = JSON.parse(localStorage.getItem(KEY_PREFS) || 'null');
+        if (!p) return;
+        if (p.theme) applyTheme(p.theme, false);
+        if (p.inputMode) state.inputMode = p.inputMode;
+        if (typeof p.liveTable === 'boolean') state.liveTable = p.liveTable;
+        if (typeof p.inspectionEnabled === 'boolean') state.inspectionEnabled = p.inspectionEnabled;
+        if (typeof p.hideTimeDuringSolve === 'boolean') state.hideTimeDuringSolve = p.hideTimeDuringSolve;
+        if (typeof p.showBpaWpa === 'boolean') state.showBpaWpa = p.showBpaWpa;
+        if (typeof p.tableWidthPct === 'number') state.tableWidthPct = Math.max(26, Math.min(66, p.tableWidthPct));
+      } catch (_) {}
+    }
+
+    function saveActiveSession() { if (state.compId) try { localStorage.setItem(KEY_ACTIVE, JSON.stringify(state)); } catch (_) {} }
+
+    function checkSavedSession() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(KEY_ACTIVE) || 'null');
+        if (parsed && parsed.compName && Array.isArray(parsed.rounds) && parsed.rounds.length) {
+          const done = parsed.rounds.filter(r => r.status === 'completed').length;
+          document.getElementById('resumeLabel').textContent = `Zapisana sesja: ${parsed.compName} (${done}/${parsed.rounds.length} rund)`;
+          document.getElementById('resumeCard').classList.remove('hidden');
+        }
+      } catch (_) {}
+    }
+
+    function resumeSavedSession() {
+      try {
+        const raw = localStorage.getItem(KEY_ACTIVE);
+        if (!raw) return;
+        state = Object.assign({}, DEFAULT_STATE, JSON.parse(raw));
+        syncSettingsModalUi(); switchView('station'); renderStation();
+        if (canPlayerAttempt(getCurrentRound())) loadNextScramble();
+      } catch (_) {}
+    }
+
+    function archiveCompetitionToHistory() {
+      try {
+        const list = JSON.parse(localStorage.getItem(KEY_HIST) || '[]');
+        const entry = {
+          id: `${state.compId}_${state.startedAt}`, compName: state.compName,
+          difficulty: DIFFS[state.difficulty] ? DIFFS[state.difficulty].name : state.difficulty,
+          date: new Date().toLocaleString('pl-PL'),
+          roundsDone: state.rounds.filter(r => r.status === 'completed').length,
+          podiums: state.rounds.filter(r => r.isFinal && r.status === 'completed' && r.playerRank <= 3).length,
+          snapshot: state
+        };
+        localStorage.setItem(KEY_HIST, JSON.stringify([entry, ...list.filter(x => x.id !== entry.id)].slice(0, 20)));
+      } catch (_) {}
+    }
+
+    function renderHistoryModal() {
+      const box = document.getElementById('historyBody');
+      let list = []; try { list = JSON.parse(localStorage.getItem(KEY_HIST) || '[]'); } catch (_) {}
+      if (!list.length) { box.innerHTML = '<div class="notice">Brak zapisanych ukończonych symulacji.</div>'; return; }
+      box.innerHTML = list.map((item, idx) => `
+        <div class="search-row" style="border:1px solid var(--hairline);background:var(--plate);margin-bottom:6px;cursor:default;">
+          <div><div class="search-name">${esc(item.compName)}</div><div class="cap">${esc(item.date)} / ${esc(item.difficulty)} / Rundy: ${item.roundsDone} / Podia: ${item.podiums}</div></div>
+          <button data-hidx="${idx}">Otwórz</button>
+        </div>
+      `).join('');
+      box.querySelectorAll('button[data-hidx]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = list[parseInt(btn.getAttribute('data-hidx'), 10)];
+          if (!item || !item.snapshot) return;
+          state = Object.assign({}, DEFAULT_STATE, item.snapshot);
+          syncSettingsModalUi(); closeModal('modalHistory'); switchView('station'); renderStation();
+        });
+      });
+    }
+
+    function exportSessionJson() {
+      if (!state.compId) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+      a.download = `chronometr_${state.compId}.json`;
+      a.click(); URL.revokeObjectURL(a.href);
+    }
+
+    /* --- NAWIGACJA, SYNCHRONIZACJA I WEJŚCIE --- */
+    function switchView(name) {
+      const isSetup = name === 'setup';
+      document.getElementById('viewSetup').classList.toggle('hidden', !isSetup);
+      document.getElementById('viewStation').classList.toggle('hidden', isSetup);
+      document.getElementById('navSetup').classList.toggle('active', isSetup);
+      document.getElementById('navStation').classList.toggle('active', !isSetup);
+      if (!isSetup) applyTableLayout();
+    }
+
+    function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+    function anyModalOpen() { return ['modalSettings','modalHistory','modalSummary'].some(id => !document.getElementById(id).classList.contains('hidden')); }
+
+    function applyTheme(theme, persist = true) {
+      document.documentElement.setAttribute('data-theme', theme);
+      document.querySelectorAll('#setThemeSeg button').forEach(b => b.classList.toggle('active', b.getAttribute('data-theme-opt') === theme));
+      if (persist) savePrefs();
+    }
+
+    function syncSettingsModalUi() {
+      document.querySelectorAll('#setModeSeg button').forEach(b => b.classList.toggle('active', b.getAttribute('data-mode') === state.inputMode));
+      document.getElementById('setChkInsp').checked = state.inspectionEnabled;
+      document.getElementById('setChkHideSolve').checked = state.hideTimeDuringSolve;
+      document.getElementById('setChkBpa').checked = state.showBpaWpa;
+      document.getElementById('setChkLive').checked = state.liveTable;
+      document.getElementById('setTableWidth').value = String(state.tableWidthPct);
+      document.getElementById('setTableWidthVal').textContent = `${state.tableWidthPct}%`;
+      document.getElementById('chkInsp').checked = state.inspectionEnabled;
+      document.getElementById('chkHideSolve').checked = state.hideTimeDuringSolve;
+      document.getElementById('chkBpa').checked = state.showBpaWpa;
+      document.getElementById('chkLive').checked = state.liveTable;
+      updateStationModeBadge();
+    }
+
+    function updateDiffUi() {
+      document.getElementById('diffInfo').textContent = (DIFFS[state.difficulty] || DIFFS.realistic).desc;
+      document.getElementById('trainingTargetWrap').classList.toggle('hidden', state.difficulty !== 'training');
+      document.querySelectorAll('#diffSeg button').forEach(b => b.classList.toggle('active', b.getAttribute('data-diff') === state.difficulty));
+    }
+
+    window.addEventListener('keydown', e => {
+      if (anyModalOpen()) {
+        if (e.key === 'Escape') { closeModal('modalSettings'); closeModal('modalHistory'); closeModal('modalSummary'); }
+        return;
+      }
+      if (document.getElementById('viewStation').classList.contains('hidden')) return;
+      if (['INPUT','TEXTAREA','SELECT'].includes((document.activeElement && document.activeElement.tagName) || '')) return;
+      const round = getCurrentRound();
+      if (!round) return;
+      const ev = WCA_EVENTS[round.eventId] || WCA_EVENTS['333'];
+      if (state.inputMode === 'manual' || ev.kind === 'fmc' || ev.kind === 'mbld') return;
+
+      if (rt.phase === 'running') {
+        if (['Shift','Control','Alt','Meta'].includes(e.key)) return;
+        e.preventDefault();
+        if (state.inputMode === 'space') { const cs = stopSolveVisual(); commitTimedSolve(cs, rt.inspPenalty); rt.inspPenalty = 0; }
+        return;
+      }
+      if (e.key === 'Escape' && ['inspection','holding','ready'].includes(rt.phase)) {
+        e.preventDefault(); clearTimeout(rt.holdTimer); stopInspectionLoop(); rt.phase = 'idle'; renderChronoIdle(); return;
+      }
+      if (e.code !== 'Space') return;
+      e.preventDefault();
+      if (e.repeat || !canPlayerAttempt(round) || performance.now() - rt.lastStopAt < 350) return;
+
+      if (state.inputMode === 'gan') { if (rt.phase === 'idle' && useInspectionForRound(round)) startInspection(); return; }
+      if (rt.phase === 'idle') { if (useInspectionForRound(round)) startInspection(); else beginHold(); }
+      else if (rt.phase === 'inspection') beginHold();
+    });
+
+    window.addEventListener('keyup', e => {
+      if (e.code === 'Space' && state.inputMode === 'space' && (rt.phase === 'holding' || rt.phase === 'ready')) { e.preventDefault(); releaseHold(); }
+    });
+
+    const chronoBed = document.getElementById('chronoBed');
+    chronoBed.addEventListener('touchstart', e => {
+      if (state.inputMode !== 'space' || e.target.closest('button, input')) return;
+      const round = getCurrentRound();
+      if (!round || !canPlayerAttempt(round)) return;
+      const ev = WCA_EVENTS[round.eventId] || WCA_EVENTS['333'];
+      if (ev.kind === 'fmc' || ev.kind === 'mbld') return;
+      e.preventDefault();
+      if (rt.phase === 'running') { const cs = stopSolveVisual(); commitTimedSolve(cs, rt.inspPenalty); rt.inspPenalty = 0; return; }
+      if (performance.now() - rt.lastStopAt < 350) return;
+      if (rt.phase === 'idle') { if (useInspectionForRound(round)) startInspection(); else beginHold(); }
+      else if (rt.phase === 'inspection') beginHold();
+    }, { passive: false });
+
+    chronoBed.addEventListener('touchend', e => {
+      if (state.inputMode === 'space' && (rt.phase === 'holding' || rt.phase === 'ready')) { e.preventDefault(); releaseHold(); }
+    }, { passive: false });
+
+    function init() {
+      applyTheme('light', false); loadPrefs(); syncSettingsModalUi(); updateDiffUi(); updateBleUi(); checkSavedSession(); initResizer();
+      loadCubing().then(updateEngineTag);
+
+      document.getElementById('navSetup').addEventListener('click', () => switchView('setup'));
+      document.getElementById('navStation').addEventListener('click', () => { if (state.rounds.length) switchView('station'); });
+      document.getElementById('navHistory').addEventListener('click', () => { renderHistoryModal(); openModal('modalHistory'); });
+      document.getElementById('navSettings').addEventListener('click', () => { syncSettingsModalUi(); openModal('modalSettings'); });
+      document.getElementById('stationModeBadge').addEventListener('click', () => { syncSettingsModalUi(); openModal('modalSettings'); });
+      document.getElementById('closeSettings').addEventListener('click', () => closeModal('modalSettings'));
+      document.getElementById('closeHistory').addEventListener('click', () => closeModal('modalHistory'));
+      document.getElementById('closeSummary').addEventListener('click', () => closeModal('modalSummary'));
+
+      document.getElementById('btnSearch').addEventListener('click', () => searchWca(document.getElementById('inpSearch').value));
+      document.getElementById('inpSearch').addEventListener('keydown', e => { if (e.key === 'Enter') searchWca(e.target.value); });
+      document.getElementById('btnFetchId').addEventListener('click', () => fetchWcif(document.getElementById('inpCompId').value));
+      document.getElementById('inpCompId').addEventListener('keydown', e => { if (e.key === 'Enter') fetchWcif(e.target.value); });
+      document.getElementById('btnUploadJson').addEventListener('click', () => document.getElementById('fileWcif').click());
+      document.getElementById('fileWcif').addEventListener('change', e => {
+        const f = e.target.files[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = () => { try { applyWcif(JSON.parse(r.result)); } catch (_) { setStatus('Błąd odczytu pliku JSON.', 'err'); } };
+        r.readAsText(f); e.target.value = '';
+      });
+      document.getElementById('btnLoadDemo').addEventListener('click', () => applyWcif(makeDemoWcif()));
+      document.getElementById('btnResume').addEventListener('click', resumeSavedSession);
+
+      document.querySelectorAll('#diffSeg button').forEach(b => b.addEventListener('click', () => { state.difficulty = b.getAttribute('data-diff'); updateDiffUi(); }));
+      document.getElementById('btnEvAll').addEventListener('click', () => { if (!loadedWcif) return; selectedEvents = new Set(loadedWcif.events.map(e => e.id).filter(id => WCA_EVENTS[id])); renderSetupEvents(); renderSetupSchedule(); });
+      document.getElementById('btnEvNone').addEventListener('click', () => { selectedEvents.clear(); renderSetupEvents(); renderSetupSchedule(); });
+      document.getElementById('btnStart').addEventListener('click', startCompetition);
+
+      document.querySelectorAll('#setModeSeg button').forEach(b => b.addEventListener('click', () => {
+        if (rt.phase !== 'idle') return;
+        state.inputMode = b.getAttribute('data-mode'); savePrefs(); saveActiveSession(); syncSettingsModalUi();
+        if (state.rounds.length) renderChronoIdle();
+      }));
+      document.getElementById('btnSetBleConnect').addEventListener('click', connectGanBle);
+      document.getElementById('btnSetBleDisconnect').addEventListener('click', disconnectGanBle);
+
+      document.getElementById('setChkInsp').addEventListener('change', e => { state.inspectionEnabled = e.target.checked; savePrefs(); saveActiveSession(); syncSettingsModalUi(); if (state.rounds.length && rt.phase === 'idle') renderChronoIdle(); });
+      document.getElementById('setChkHideSolve').addEventListener('change', e => { state.hideTimeDuringSolve = e.target.checked; savePrefs(); saveActiveSession(); syncSettingsModalUi(); });
+      document.getElementById('setChkBpa').addEventListener('change', e => { state.showBpaWpa = e.target.checked; savePrefs(); saveActiveSession(); syncSettingsModalUi(); if (state.rounds.length) renderStation(); });
+      document.getElementById('setChkLive').addEventListener('change', e => {
+        state.liveTable = e.target.checked;
+        const r = getCurrentRound(); if (state.liveTable && r && !r.simResults.length) ensureRoundSimulated(r);
+        savePrefs(); saveActiveSession(); syncSettingsModalUi(); if (state.rounds.length) renderStation();
+      });
+      document.getElementById('setTableWidth').addEventListener('input', e => { state.tableWidthPct = parseInt(e.target.value, 10) || 48; document.getElementById('setTableWidthVal').textContent = `${state.tableWidthPct}%`; applyTableLayout(); });
+      document.getElementById('setTableWidth').addEventListener('change', () => { savePrefs(); saveActiveSession(); });
+      document.querySelectorAll('#setThemeSeg button').forEach(b => b.addEventListener('click', () => applyTheme(b.getAttribute('data-theme-opt'), true)));
+
+      document.getElementById('btnNewScramble').addEventListener('click', loadNextScramble);
+      document.getElementById('inpMbldCount').addEventListener('change', loadNextScramble);
+      document.getElementById('btnManualOk').addEventListener('click', () => submitManualSolve(false));
+      document.getElementById('btnManualDnf').addEventListener('click', () => submitManualSolve(true));
+      document.getElementById('inpManual').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submitManualSolve(false); } });
+      document.getElementById('btnPenOk').addEventListener('click', () => applyPenaltyToLast('ok'));
+      document.getElementById('btnPenP2').addEventListener('click', () => applyPenaltyToLast('p2'));
+      document.getElementById('btnPenDnf').addEventListener('click', () => applyPenaltyToLast('dnf'));
+      document.getElementById('btnUndo').addEventListener('click', undoLastAttempt);
+      document.getElementById('btnNextRound').addEventListener('click', () => { const n = findNextPlayableRoundIndex(state.currentRoundIndex + 1); if (n >= 0) activateRound(n); else showFinalSummary(); });
+
+      document.getElementById('btnExport').addEventListener('click', exportSessionJson);
+      document.getElementById('btnImport').addEventListener('click', () => document.getElementById('fileImport').click());
+      document.getElementById('fileImport').addEventListener('change', e => {
+        const f = e.target.files[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          try {
+            const p = JSON.parse(r.result); if (!p || !Array.isArray(p.rounds)) return;
+            state = Object.assign({}, DEFAULT_STATE, p); saveActiveSession(); syncSettingsModalUi(); closeModal('modalHistory'); switchView('station'); renderStation();
+          } catch (_) {}
+        };
+        r.readAsText(f); e.target.value = '';
+      });
+      document.getElementById('btnClearHist').addEventListener('click', () => { localStorage.removeItem(KEY_HIST); renderHistoryModal(); });
+      switchView('setup');
+    }
+
+    init();
+  </script>
+</body>
+</html>
